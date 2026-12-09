@@ -1,0 +1,27 @@
+name: Teste de ponta a ponta da comunidade
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  community-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Usar o JDK 21 já presente no runner
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - run: node --check community.js && node --check tests/community.mjs
+      - run: npm install --no-audit --no-fund
+        working-directory: firestore
+      - run: npm install --no-save --ignore-scripts playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      # Emuladores locais de Authentication e Firestore: sem credenciais, sem acesso à produção.
+      - run: npx firebase emulators:exec --only auth,firestore --project historias-do-territorio "node ../tests/community.mjs"
+        working-directory: firestore

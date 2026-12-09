@@ -54,8 +54,12 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
-        && request.resource.data.keys().hasOnly(['displayName', 'createdAt', 'updatedAt'])
-        && text(request.resource.data.displayName, 1, 80);
+        && request.resource.data.keys().hasOnly(['displayName', 'communities', 'updatedAt'])
+        && text(request.resource.data.displayName, 1, 80)
+        // Lista de conveniência para o app achar as comunidades do usuário.
+        // Não concede acesso: toda leitura continua exigindo o documento em members.
+        && request.resource.data.communities is list
+        && request.resource.data.communities.size() <= 20;
       allow delete: if signedIn() && me() == uid;
     }
 
@@ -172,7 +176,7 @@ service cloud.firestore {
       // ----- Publicações e histórias -----
       // Localização:
       //   hidden -> location == null (nenhuma coordenada no servidor)
-      //   approx -> somente índices INTEIROS de células de 0,05° (x0,y0,x1,y1);
+      //   approx -> somente índices INTEIROS de células de 0,01° (cerca de 1,1 km) (x0,y0,x1,y1);
       //             números com casas decimais são recusados
       //   exact  -> ponto {kind,lat,lng,accuracy?} ou polígono {kind,vertices}
       function validApprox(l) {
@@ -180,7 +184,7 @@ service cloud.firestore {
           && l.keys().hasOnly(['x0', 'y0', 'x1', 'y1'])
           && l.keys().hasAll(['x0', 'y0', 'x1', 'y1'])
           && l.x0 is int && l.y0 is int && l.x1 is int && l.y1 is int
-          && l.x0 >= -3600 && l.x1 <= 3600 && l.y0 >= -1800 && l.y1 <= 1800
+          && l.x0 >= -18000 && l.x1 <= 18000 && l.y0 >= -9000 && l.y1 <= 9000
           && l.x1 > l.x0 && l.y1 > l.y0;
       }
       function validExact(l) {

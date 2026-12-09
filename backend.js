@@ -1,4 +1,4 @@
-// Firebase is the selected backend; no access to a dedicated project has been configured.
-// Keep all community reads and writes disabled until authorization and privacy tests pass.
-export const collaboration={provider:'firebase',enabled:false};
-export async function syncPending(){return {enabled:false,reason:'Servidor Firebase privado não configurado; registros permanecem no aparelho.'};}
+// O envio para a comunidade é sempre manual e por história (community.js, botão Enviar em Meus envios).
+// Não existe sincronização automática: registros locais e de treino nunca saem do aparelho sozinhos.
+export const collaboration={provider:'firebase',enabled:false,mode:'manual'};
+export async function syncPending(){return {enabled:false,reason:'Envio manual por história; nada é enviado automaticamente.'};}

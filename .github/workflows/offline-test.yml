@@ -1,7 +1,7 @@
 name: Teste offline local
 on:
   push:
-    branches: [main]
+    branches: [main, comunidade]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - run: node --check app.js && node --check store.js && node --check sw.js && node --check backend.js && node --check firebase-auth.js && node --check firebase-config.js
+      - run: node --check app.js && node --check store.js && node --check sw.js && node --check backend.js && node --check firebase-auth.js && node --check firebase-config.js && node --check community.js
       - run: npm install --no-save --ignore-scripts playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/offline.mjs

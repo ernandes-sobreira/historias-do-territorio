@@ -81,8 +81,9 @@ await t('bob não edita a comunidade', no(updateDoc(doc(db('bob'), 'communities/
 await t('alice não se autopromove/rebaixa por update de papel próprio', no(updateDoc(doc(db('alice'), 'communities/A/members/alice'), { role: 'member' })));
 await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), `communities/A/invites/${hash('exp')}`), { role: 'member', createdBy: 'alice', createdAt: past(), expiresAt: past(), usedBy: null, usedAt: null }); });
 await t('carol não entra com convite vencido', no(join('carol', 'A', 'exp', 'member')));
+await t('listar uma comunidade no perfil não dá acesso a ela', (async () => { await assertSucceeds(setDoc(doc(db('carol'), 'users/carol'), { displayName: 'Carol', communities: ['A', 'B'], updatedAt: serverTimestamp() })); await assertFails(getDoc(doc(db('carol'), 'communities/A'))); await assertFails(getDocs(collection(db('carol'), 'communities/A/posts'))); })());
 await t('bob não grava campo de papel no próprio perfil', no(setDoc(doc(db('bob'), 'users/bob'), { displayName: 'Bob', role: 'admin' })));
-await t('bob grava o próprio perfil', ok(setDoc(doc(db('bob'), 'users/bob'), { displayName: 'Bob', createdAt: serverTimestamp(), updatedAt: serverTimestamp() })));
+await t('bob grava o próprio perfil', ok(setDoc(doc(db('bob'), 'users/bob'), { displayName: 'Bob', communities: ['A'], updatedAt: serverTimestamp() })));
 await t('alice não lê o perfil de bob', no(getDoc(doc(db('alice'), 'users/bob'))));
 await t('alice não escreve o perfil de bob', no(setDoc(doc(db('alice'), 'users/bob'), { displayName: 'x' })));
 
@@ -91,11 +92,11 @@ const pA = 'communities/A/posts';
 await t('bob publica história sem localização (hidden)', ok(setDoc(doc(db('bob'), `${pA}/p1`), post('bob'))));
 await t('hidden com coordenadas é recusado', no(setDoc(doc(db('bob'), `${pA}/p2`), post('bob', { location: { kind: 'point', lat: -16.07, lng: -57.68 } }))));
 await t('hidden com célula aproximada é recusado', no(setDoc(doc(db('bob'), `${pA}/p2`), post('bob', { location: { x0: 1, y0: 1, x1: 2, y1: 2 } }))));
-await t('approx com índices inteiros de célula é aceito', ok(setDoc(doc(db('bob'), `${pA}/p3`), post('bob', { privacy: 'approx', location: { x0: -1154, y0: -322, x1: -1153, y1: -321 } }))));
+await t('approx com índices inteiros de célula é aceito', ok(setDoc(doc(db('bob'), `${pA}/p3`), post('bob', { privacy: 'approx', location: { x0: -5769, y0: -1608, x1: -5768, y1: -1607 } }))));
 await t('approx com coordenada decimal é recusado', no(setDoc(doc(db('bob'), `${pA}/p4`), post('bob', { privacy: 'approx', location: { x0: -57.6834, y0: -16.0712, x1: -57.6, y1: -16.0 } }))));
-await t('approx com lat/lng exatos embutidos é recusado', no(setDoc(doc(db('bob'), `${pA}/p4`), post('bob', { privacy: 'approx', location: { x0: -1154, y0: -322, x1: -1153, y1: -321, lat: -16.0712, lng: -57.6834 } }))));
+await t('approx com lat/lng exatos embutidos é recusado', no(setDoc(doc(db('bob'), `${pA}/p4`), post('bob', { privacy: 'approx', location: { x0: -5769, y0: -1608, x1: -5768, y1: -1607, lat: -16.0712, lng: -57.6834 } }))));
 await t('approx com ponto exato é recusado', no(setDoc(doc(db('bob'), `${pA}/p4`), post('bob', { privacy: 'approx', location: { kind: 'point', lat: -16.0712, lng: -57.6834 } }))));
-await t('campo extra com geometria original é recusado', no(setDoc(doc(db('bob'), `${pA}/p4`), post('bob', { privacy: 'approx', location: { x0: -1154, y0: -322, x1: -1153, y1: -321 }, originalGeometry: { lat: -16.0712, lng: -57.6834 } }))));
+await t('campo extra com geometria original é recusado', no(setDoc(doc(db('bob'), `${pA}/p4`), post('bob', { privacy: 'approx', location: { x0: -5769, y0: -1608, x1: -5768, y1: -1607 }, originalGeometry: { lat: -16.0712, lng: -57.6834 } }))));
 await t('exact com ponto é aceito', ok(setDoc(doc(db('bob'), `${pA}/p5`), post('bob', { privacy: 'exact', location: { kind: 'point', lat: -16.0712, lng: -57.6834, accuracy: 12 } }))));
 await t('exact com polígono é aceito', ok(setDoc(doc(db('bob'), `${pA}/p6`), post('bob', { privacy: 'exact', location: { kind: 'polygon', vertices: [{ lat: 0, lng: 0 }, { lat: 0, lng: 1 }, { lat: 1, lng: 1 }] } }))));
 await t('trocar approx por hidden mantendo a célula é recusado', no(updateDoc(doc(db('bob'), `${pA}/p3`), { privacy: 'hidden', updatedAt: serverTimestamp() })));
