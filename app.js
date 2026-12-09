@@ -94,8 +94,7 @@ async function publish(){
  if(!r.photos.length&&!text){say('Escolha uma foto ou escreva o que é.');return;}
  r.description=text.slice(0,2000);r.category=r.category||'Outros';r.title=(text.split(/\r?\n/)[0]||r.category).slice(0,120);r.privacy=$('privacy').value;
  r.isDraft=false;r.createdAt=new Date().toISOString();
- const u=com.currentUser();
- if(com.canPublish()){r.status='pending';r.target={cid:com.OPEN_ID,uid:u.uid};}else{r.status='local';r.target=null;}
+ if(com.canPublish()){r.status='pending';r.target={cid:com.OPEN_ID,uid:com.publishUid()};}else{r.status='local';r.target=null;}
  if(!records.includes(r))records.push(r);await persist(r);
  draft=newDraft();renderDraft();selectTab('feed');
  say(r.target?(navigator.onLine?'Publicando…':'Guardada no celular. Será publicada quando a internet voltar.'):'História guardada neste celular.');
@@ -121,7 +120,7 @@ function localCard(r){
  const strip=el('div',undefined,'photos');for(const p of r.photos){const img=el('img');const u=URL.createObjectURL(p.blob);localUrls.feed.push(u);img.src=u;img.alt='Foto da história';img.loading='lazy';strip.append(img);}
  const body=el('div',undefined,'story-body');if(r.description)body.append(el('p',r.description));body.append(el('small',r.category+' · '+where(r.privacy,!!r.geometry)));
  const actions=el('div',undefined,'story-actions');
- if(r.status==='local'&&com.canPublish())actions.append(button('Publicar',async()=>{if(!confirm(com.publishSummary(r)))return;const u=com.currentUser();r.status='pending';r.target={cid:com.OPEN_ID,uid:u.uid};await persist(r);renderFeed();await sendPending();},'primary small'));
+ if(r.status==='local'&&com.canPublish())actions.append(button('Publicar',async()=>{if(!confirm(com.publishSummary(r)))return;r.status='pending';r.target={cid:com.OPEN_ID,uid:com.publishUid()};await persist(r);renderFeed();await sendPending();},'primary small'));
  actions.append(button('Apagar',async()=>{if(!confirm(r.status==='confirmed'?'Apagar a cópia deste celular? A história continua publicada.':'Apagar esta história e suas fotos deste celular?'))return;await writes;await remove('records',r.id);records=records.filter(x=>x.id!==r.id);render();},'danger small'));
  body.append(actions);c.append(head('Você',LABEL[r.status]),strip,body);return c;
 }

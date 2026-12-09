@@ -31,7 +31,12 @@ export function categories(){return chosen?.categories?.length?chosen.categories
 export function currentUser(){return user;}
 export const OPEN_ID='geral';
 // Com conta, a pessoa sempre pode mandar publicar; se o servidor ainda não respondeu, a história espera na fila.
-export function canPublish(){return enableCommunityPublishing&&!!user;}
+// Ao abrir o app (ainda mais sem internet) a conta leva um instante para ser reconhecida.
+// Enquanto isso vale a última conta usada neste aparelho, para a história não ficar presa como "só neste celular".
+const LAST_KEY='ht-last-uid-v1';let authKnown=false;
+function lastUid(){try{return localStorage.getItem(LAST_KEY)||null;}catch{return null;}}
+export function publishUid(){return user?user.uid:(authKnown?null:lastUid());}
+export function canPublish(){return enableCommunityPublishing&&!!publishUid();}
 
 export function initCommunity(hooks){
  api={...api,...hooks};
@@ -39,6 +44,7 @@ export function initCommunity(hooks){
 }
 
 export async function setSession(nextUser,app,options={}){
+ authKnown=true;try{if(nextUser)localStorage.setItem(LAST_KEY,nextUser.uid);else localStorage.removeItem(LAST_KEY);}catch{}
  if(!enableCommunityPublishing){user=nextUser;render();return;}
  if(!nextUser){await closeSession();render();api.refresh();return;}
  if(user&&user.uid===nextUser.uid&&db){return;}
