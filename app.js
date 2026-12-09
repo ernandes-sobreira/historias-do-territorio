@@ -151,7 +151,7 @@ function serverCard(p){
  body.append(el('small',p.category+' · '+where(p.privacy,!!p.location)),reactions,actions,zone);
  c.append(head(p.authorName||'Participante'),strip,body);
  paint({counts:{},mine:null});
- c.load=()=>com.postExtras(p).then(x=>{strip.replaceChildren(...x.urls.map(u=>{const img=el('img');img.src=u;img.alt='Foto da história';return img;}));paint(x);}).catch(e=>console.warn(e));
+ c.load=(n=0)=>com.postExtras(p).then(x=>{strip.replaceChildren(...x.urls.map(u=>{const img=el('img');img.src=u;img.alt='Foto da história';return img;}));paint(x);if(x.urls.length<(p.photoCount||0)&&n<8)setTimeout(()=>{if(c.isConnected)c.load(n+1);},2500);}).catch(e=>{console.warn(e);if(n<8)setTimeout(()=>{if(c.isConnected)c.load(n+1);},4000);});
  return c;
 }
 function renderFeed(){
@@ -163,7 +163,7 @@ function renderFeed(){
  if(com_)feed.append(button('Atualizar',()=>com.refreshCommunity()));
  if(!items.length)feed.append(el('p','Ainda não há histórias. Toque no + para postar a primeira foto.','muted'));
  observer=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){observer.unobserve(e.target);e.target.load?.();}},{rootMargin:'300px'});
- for(const it of items){const n=it.node();feed.append(n);if(n.load)observer.observe(n);}
+ let eager=0;for(const it of items){const n=it.node();feed.append(n);if(!n.load)continue;if(eager++<5)n.load();else observer.observe(n);}
 }
 
 // ---------- Início: saudação, números e últimas fotos ----------
@@ -182,7 +182,7 @@ function renderHome(){
   const b=el('button',undefined,'tile');b.type='button';b.title=it.label;b.setAttribute('aria-label','Abrir história: '+it.label);b.addEventListener('click',()=>openStory(it.id));
   const img=el('img');img.alt='';b.append(img,el('span',it.label.slice(0,40)));box.append(b);
   if(it.local){const u=URL.createObjectURL(it.local.photos[0].blob);localUrls.home.push(u);img.src=u;}
-  else com.postExtras(it.post).then(x=>{if(x.urls[0])img.src=x.urls[0];}).catch(e=>console.warn(e));
+  else{const get=(n=0)=>com.postExtras(it.post).then(x=>{if(x.urls[0])img.src=x.urls[0];else if(n<8)setTimeout(()=>{if(b.isConnected)get(n+1);},2500);}).catch(e=>console.warn(e));get();}
  }
 }
 
