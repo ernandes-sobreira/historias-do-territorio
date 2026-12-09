@@ -32,7 +32,7 @@ function initMaps(){
  const pane=map.createPane('heat');pane.style.zIndex=350;pane.style.filter='blur(14px)';pane.style.pointerEvents='none';
  heatRenderer=L.svg({pane:'heat'});heat=L.layerGroup().addTo(map);dots=L.layerGroup().addTo(map);
  map.on('moveend',()=>{try{const c=map.getCenter();localStorage.setItem(VIEW_KEY,JSON.stringify({center:[c.lat,c.lng],zoom:map.getZoom()}));}catch{}});
- pickMap=L.map('pick-map',{maxZoom:20,minZoom:3}).setView(v.center,v.zoom);tiles().addTo(pickMap);
+ pickMap=L.map('pick-map',{maxZoom:20,minZoom:3,scrollWheelZoom:false}).setView(v.center,v.zoom);tiles().addTo(pickMap);
  pickMap.on('click',e=>setPoint([e.latlng.lng,e.latlng.lat],null,'manual').catch(fail));
 }
 function centerOf(g){if(!g)return null;if(g.type==='Point')return g.coordinates;if(g.type!=='Polygon')return null;const r=g.coordinates[0].slice(0,-1);return [r.reduce((a,c)=>a+c[0],0)/r.length,r.reduce((a,c)=>a+c[1],0)/r.length];}
