@@ -1,7 +1,7 @@
 name: Teste offline local
 on:
   push:
-    branches: [main, entrar]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
