@@ -11,7 +11,7 @@ Projeto dedicado, separado do FishBook e de qualquer outro projeto da conta.
 | Authentication | ativado, provedor Google ativado |
 | Domínios autorizados | localhost, historias-do-territorio.firebaseapp.com, historias-do-territorio.web.app, ernandes-sobreira.github.io |
 | Cloud Firestore | banco `(default)`, edição Standard, São Paulo (`southamerica-east1`), modo de produção |
-| Regras publicadas | tudo bloqueado (`firestore/firestore.production.rules`) |
+| Regras publicadas | `firestore/firestore.rules`, desde 9 dez 2026 (o bloqueio total anterior está em `firestore/firestore.production.rules`) |
 | Cloud Storage | NÃO ativado, exige plano Blaze. Pendência registrada, nenhum upgrade feito |
 | Backups do Firestore | NÃO ativados, exigem plano Blaze |
 
@@ -27,7 +27,7 @@ O nome do projeto ficou sem acentos porque o console do Firebase não aceita ace
 
 ## Arquitetura de dados proposta (`firestore/firestore.rules`)
 
-Estas regras NÃO estão publicadas. Elas foram testadas no emulador (`firestore/rules.test.mjs`, 140 casos, workflow "Teste das regras do Firestore").
+Estas regras estão publicadas em produção. Elas foram testadas no emulador (`firestore/rules.test.mjs`, 140 casos, workflow "Teste das regras do Firestore").
 
 ```
 /platformAdmins/{uid}                 criado só pelo console; autoriza criar comunidades
@@ -68,12 +68,12 @@ A conversão é feita no aparelho por `sharedLocation()` em `store.js`, e é o �
 
 Nenhum deles usa contas Google reais nem celular real.
 
-## Para colocar em uso
+## Em uso desde 9 dez 2026
 
-1. Publicar `firestore/firestore.rules` no console (Firestore, Regras).
-2. Criar no console o documento `platformAdmins/{uid}` de quem pode criar comunidades.
-3. Mudar `enableCommunityPublishing` para `true` em `firebase-config.js`.
-4. Criar a comunidade na aba Comunidade, entregar o convite de administrador, e pedir que a comunidade encerre o acesso de quem criou.
+- Regras publicadas no console e `enableCommunityPublishing = true`.
+- `platformAdmins` tem um documento, o da conta de Ernandes. Para autorizar outra pessoa a criar comunidades, crie no console um documento em `platformAdmins` com o UID dela (Authentication, Usuários).
+- Para voltar ao bloqueio total em uma emergência, publique o conteúdo de `firestore/firestore.production.rules` no console.
+- Roteiro de uma comunidade nova: botão de conta, Criar nova comunidade, enviar o link de administrador a uma pessoa da comunidade, e pedir que ela encerre o acesso de quem criou.
 
 Ainda não existe tela para áreas compartilhadas da comunidade nem para editar as categorias da comunidade; as regras já preveem os dois.
 

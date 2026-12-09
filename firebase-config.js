@@ -11,6 +11,5 @@ export const firebaseConfig = {
 };
 // Google provider enabled and ernandes-sobreira.github.io authorized on 2026-12-09.
 export const enableFirebaseAuth = true;
-// Community publication remains blocked: production Firestore rules deny everything
-// until the client sync is implemented and the two-account test passes.
-export const enableCommunityPublishing = false;
+// Community sharing enabled on 2026-12-09, together with the publication of firestore/firestore.rules.
+export const enableCommunityPublishing = true;

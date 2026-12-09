@@ -1,8 +1,8 @@
 rules_version = '2';
 
-// Histórias do Território — regras do Cloud Firestore (PROPOSTA, testada em emulador).
-// NÃO PUBLICADA: a produção continua com "allow read, write: if false" até a
-// implementação do cliente e o teste com duas contas reais.
+// Histórias do Território: regras do Cloud Firestore.
+// Publicadas em produção em 9 dez 2026. Qualquer alteração aqui precisa passar pelos
+// testes (rules.test.mjs e tests/community.mjs) e ser publicada de novo no console.
 //
 // Estrutura:
 //   /platformAdmins/{uid}                      só pelo console; autoriza criar comunidades

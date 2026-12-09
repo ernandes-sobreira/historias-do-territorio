@@ -1,5 +1,5 @@
 // Aumente o número a cada publicação: os arquivos do app são servidos do cache do aparelho.
-const CACHE='historias-territorio-shell-v6';const ROOT=new URL('./',self.location.href);
+const CACHE='historias-territorio-shell-v7';const ROOT=new URL('./',self.location.href);
 const ASSETS=['./','./index.html','./style.css','./app.js','./store.js','./manifest.webmanifest','./icon.svg','./firebase-auth.js','./firebase-config.js','./community.js'].map(x=>new URL(x,ROOT).href);
 const LEAFLET=[['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js','sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='],['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=']];
 // SDK do Firebase: guardado quando possível, para o login e a comunidade abrirem sem rede. Falha aqui não impede o modo local.

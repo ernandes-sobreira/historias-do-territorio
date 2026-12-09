@@ -13,6 +13,7 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg'
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;if(!path.startsWith(prefix)){res.writeHead(404).end();return;}const file=resolve(root,path.slice(prefix.length)||'index.html');if(!file.startsWith(root+'/')){res.writeHead(403).end();return;}let body=await readFile(file);
  // Só neste teste: liga a publicação comunitária. O arquivo do repositório não muda.
  if(file.endsWith('firebase-config.js'))body=Buffer.from(body.toString('utf8').replace('enableCommunityPublishing = false','enableCommunityPublishing = true'));
+ if(file.endsWith('firebase-config.js')&&!body.toString('utf8').includes('enableCommunityPublishing = true'))throw Error('chave da comunidade desligada');
  res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'}).end(body);}catch{res.writeHead(404).end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port+prefix,url=base+'?emulator=1';
