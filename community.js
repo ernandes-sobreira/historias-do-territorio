@@ -2,7 +2,7 @@
 // Nada daqui roda sem login. Nenhum registro local é enviado sozinho: cada história
 // só sai do aparelho quando a pessoa aperta "Enviar" e confirma.
 import {enableCommunityPublishing} from './firebase-config.js';
-import {sharedLocation,locationToGeoJSON,describeShared,fitPhoto,uuid} from './store.js';
+import {sharedLocation,describeShared,fitPhoto,uuid} from './store.js';
 
 const SDK='https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 const CREATED_KEY='ht-created-communities-v1',CHOSEN_KEY='ht-chosen-community-v1',INVITE_KEY='ht-pending-invite-v1';
@@ -10,9 +10,10 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function button(text,fn,cls='secondary'){const b=el('button',text,cls);b.type='button';b.addEventListener('click',()=>Promise.resolve().then(fn).catch(fail));return b;}
 
-let api={say(){},getMap(){return null;},refresh(){},selectTab(){}};
+let api={say(){},refresh(){},sessionReady(){}};
 let fs=null,db=null,user=null,isPlatformAdmin=false;
-let loading=false,memberships=[],chosen=null,posts=[],feedError='',busy=false,lastInvite=null,mapLayer=null,urls=[],opened=new Set();
+let loading=false,memberships=[],chosen=null,posts=[],feedError='',busy=false,lastInvite=null;
+const extras=new Map();
 
 function fail(e){console.error(e);api.say(message(e));render();}
 function message(e){
@@ -23,6 +24,9 @@ function message(e){
 }
 const ready=()=>enableCommunityPublishing&&!!db&&!!user;
 export function currentCommunity(){return ready()?chosen:null;}
+export function getPosts(){return ready()&&chosen?posts:[];}
+export function isMember(cid){return ready()&&memberships.some(m=>m.id===cid);}
+export function categories(){return chosen?.categories?.length?chosen.categories:null;}
 export function currentUser(){return user;}
 
 export function initCommunity(hooks){
@@ -49,11 +53,11 @@ export async function setSession(nextUser,app,options={}){
   if(chosen)await loadFeed(false);
  }catch(e){feedError=message(e);}
  // Só agora a tela aparece: nada redesenha depois enquanto a pessoa digita um convite.
- loading=false;render();api.refresh();
+ loading=false;render();api.refresh();api.sessionReady();
 }
 
 async function closeSession(){
- const old=db;user=null;memberships=[];chosen=null;posts=[];isPlatformAdmin=false;lastInvite=null;opened.clear();clearMap();
+ const old=db;user=null;memberships=[];chosen=null;posts=[];isPlatformAdmin=false;lastInvite=null;dropExtras();
  // Ao sair, apaga a cópia local dos dados da comunidade (cache do Firestore).
  if(old&&fs){db=null;try{await fs.terminate(old);await fs.clearIndexedDbPersistence(old);}catch(e){console.warn(e);}}
 }
@@ -137,15 +141,17 @@ async function loadFeed(draw=true){
   const snap=await fs.getDocs(fs.query(postsRef(chosen.id),fs.orderBy('createdAt','desc'),fs.limit(60)));
   posts=snap.docs.map(d=>({id:d.id,...d.data(),cached:snap.metadata.fromCache}));
  }catch(e){posts=[];feedError=message(e);if(e?.code==='permission-denied'){await loadMemberships().catch(()=>{});}}
- if(draw){render();drawMap();}
+ if(draw){render();api.refresh();}
 }
+function dropExtras(){for(const x of extras.values())for(const u of x.urls||[])URL.revokeObjectURL(u);extras.clear();}
 
 // ---------- Envio explícito de UMA história ----------
-export async function publishRecord(record){
- if(!ready()||!chosen)throw Error('Entre com sua conta e escolha uma comunidade.');
+export async function publishRecord(record,cid){
+ const target=memberships.find(m=>m.id===cid);
+ if(!ready()||!target)throw Error('Entre com sua conta e escolha uma comunidade.');
  if(!navigator.onLine)throw Error('Sem internet. A história continua guardada no celular.');
  if(record.isDraft||!record.title?.trim())throw Error('Salve a história com um título antes de enviar.');
- const cid=chosen.id,ref=fs.doc(db,'communities',cid,'posts',record.id);
+ const ref=fs.doc(db,'communities',cid,'posts',record.id);
  // A geometria original nunca entra neste objeto: só o resultado de sharedLocation().
  const location=sharedLocation(record);
  const privacy=location?record.privacy:'hidden';
@@ -170,64 +176,43 @@ export async function publishRecord(record){
   sent.add(p.id);
  }
  record.sentPhotos={...(record.sentPhotos||{}),[cid]:[...sent]};
- loadFeed().catch(()=>{});
- return {communityId:cid,communityName:chosen.name,privacy};
+ if(chosen?.id===cid)await loadFeed().catch(()=>{});
+ return {communityId:cid,communityName:target.name,privacy};
 }
 export function publishSummary(record){
  return 'Enviar "'+(record.title||'Sem título')+'" para a comunidade '+chosen.name+'?\n\nLocalização que será enviada: '+describeShared(record)+'.\nFotos: '+Math.min(12,(record.photos||[]).length)+'.\n\nTodos os membros desta comunidade poderão ver.';
 }
 
-// ---------- Mapa ----------
-function clearMap(){const map=api.getMap();if(mapLayer&&map)map.removeLayer(mapLayer);mapLayer=null;}
-function drawMap(show=false){
- const map=api.getMap();if(!map||!window.L)return;
- if(!mapLayer&&!show)return;
- clearMap();mapLayer=L.layerGroup().addTo(map);
- for(const p of posts){
-  const g=locationToGeoJSON(p.location);if(!g)continue;
-  const approx=p.privacy==='approx';
-  const layer=L.geoJSON({type:'Feature',properties:{},geometry:g},{style:{color:approx?'#7062ac':'#b5532d',weight:2,dashArray:approx?'6 5':null,fillOpacity:.18},pointToLayer:(_f,ll)=>L.circleMarker(ll,{radius:9,color:'#fff',weight:2,fillColor:'#b5532d',fillOpacity:1})});
-  const pop=el('div');pop.append(el('strong',p.title),el('p',(p.authorName||'')+' · '+p.category+(approx?' · área aproximada':'')));
-  layer.bindPopup(pop);mapLayer.addLayer(layer);
- }
- if(show){const b=mapLayer.getBounds?.();api.selectTab('map');requestAnimationFrame(()=>{map.invalidateSize();if(b&&b.isValid())map.fitBounds(b.pad(.3),{maxZoom:15});else api.say('Nenhuma história desta comunidade tem localização compartilhada.');});}
+// ---------- Mural: fotos, joinhas e comentários de uma história ----------
+const base=p=>['communities',chosen.id,'posts',p.id];
+export const canRemove=p=>ready()&&!!chosen&&(p.authorId===user.uid||chosen.role==='admin');
+export async function postExtras(p){
+ if(extras.has(p.id))return extras.get(p.id);
+ const [photos,likes]=await Promise.all([p.photoCount?fs.getDocs(fs.collection(db,...base(p),'photos')):Promise.resolve({docs:[]}),fs.getDocs(fs.collection(db,...base(p),'likes'))]);
+ const x={urls:photos.docs.map(d=>URL.createObjectURL(new Blob([d.data().data.toUint8Array()],{type:'image/jpeg'}))),likes:likes.docs.length,liked:likes.docs.some(d=>d.id===user.uid)};
+ extras.set(p.id,x);return x;
+}
+export async function toggleLike(p){
+ const x=await postExtras(p),r=fs.doc(db,...base(p),'likes',user.uid);
+ if(x.liked){await fs.deleteDoc(r);x.liked=false;x.likes--;}else{await fs.setDoc(r,{createdAt:fs.serverTimestamp()});x.liked=true;x.likes++;}
+ return x;
+}
+export async function listComments(p){
+ const snap=await fs.getDocs(fs.query(fs.collection(db,...base(p),'comments'),fs.orderBy('createdAt','asc'),fs.limit(100)));
+ return snap.docs.map(d=>({author:d.data().authorName||'',text:d.data().text}));
+}
+export async function addComment(p,text){
+ text=(text||'').trim().slice(0,2000);if(!text)return;
+ await fs.setDoc(fs.doc(db,...base(p),'comments',uuid()),{authorId:user.uid,authorName:displayName(),text,createdAt:fs.serverTimestamp()});
+}
+export async function removePost(p){
+ const photos=await fs.getDocs(fs.collection(db,...base(p),'photos'));
+ for(const d of photos.docs)await fs.deleteDoc(d.ref);
+ await fs.deleteDoc(fs.doc(db,...base(p)));await loadFeed();
 }
 
 // ---------- Interface ----------
-function freeUrls(){for(const u of urls)URL.revokeObjectURL(u);urls=[];}
 function linkBox(info){const box=el('div',undefined,'notice');box.append(el('strong',info.label));const input=el('input');input.readOnly=true;input.value=info.link;input.className='invite-link';box.append(input,button('Copiar link',async()=>{try{await navigator.clipboard.writeText(info.link);api.say('Link copiado.');}catch{input.select();api.say('Selecione e copie o link.');}}),el('small','Envie este link só para a pessoa convidada. Ele funciona uma única vez.'));return box;}
-
-async function openPost(p,card){
- const cid=chosen.id,base=['communities',cid,'posts',p.id];
- const zone=card.querySelector('.post-details');zone.replaceChildren(el('p','Carregando…','muted'));
- const [photos,comments,likes]=await Promise.all([
-  p.photoCount?fs.getDocs(fs.collection(db,...base,'photos')):Promise.resolve({docs:[]}),
-  fs.getDocs(fs.query(fs.collection(db,...base,'comments'),fs.orderBy('createdAt','asc'),fs.limit(100))),
-  fs.getDocs(fs.collection(db,...base,'likes'))]);
- zone.replaceChildren();
- const strip=el('div',undefined,'photos');
- for(const d of photos.docs){const u=URL.createObjectURL(new Blob([d.data().data.toUint8Array()],{type:'image/jpeg'}));urls.push(u);const img=el('img');img.src=u;img.alt='Foto da história';strip.append(img);}
- zone.append(strip);
- const liked=likes.docs.some(d=>d.id===user.uid);
- const row=el('div',undefined,'row');
- row.append(button((liked?'Retirar joinha':'Dar joinha')+' · '+likes.docs.length,async()=>{const r=fs.doc(db,...base,'likes',user.uid);if(liked)await fs.deleteDoc(r);else await fs.setDoc(r,{createdAt:fs.serverTimestamp()});await openPost(p,card);}));
- if(p.authorId===user.uid||chosen.role==='admin')row.append(button('Apagar história',async()=>{if(!confirm('Apagar esta história da comunidade para todos?'))return;for(const d of photos.docs)await fs.deleteDoc(d.ref);await fs.deleteDoc(fs.doc(db,...base));await loadFeed();},'danger'));
- zone.append(row);
- for(const d of comments.docs){const c=d.data();const line=el('p',(c.authorName||'')+': '+c.text,'comment');zone.append(line);}
- const input=el('input');input.placeholder='Escrever comentário';input.maxLength=2000;
- zone.append(input,button('Comentar',async()=>{const s=input.value.trim();if(!s)return;await fs.setDoc(fs.doc(db,...base,'comments',uuid()),{authorId:user.uid,authorName:displayName(),text:s.slice(0,2000),createdAt:fs.serverTimestamp()});await openPost(p,card);}));
-}
-
-function postCard(p){
- const c=el('article',undefined,'story');c.dataset.post=p.id;
- const author=el('div',undefined,'story-author');author.append(el('span',(p.authorName||'?').slice(0,1).toUpperCase(),'avatar'),el('span',p.authorName||'Participante'));
- const where=p.privacy==='exact'?'Localização exata':p.privacy==='approx'?'Área aproximada':'Sem localização';
- c.append(author,el('h3',p.title),el('small',p.category+' · '+where+(p.photoCount?' · '+p.photoCount+' foto(s)':'')),el('p',p.description||''));
- const zone=el('div',undefined,'post-details');
- c.append(button('Abrir fotos e comentários',()=>{opened.add(p.id);return openPost(p,c);}),zone);
- if(opened.has(p.id))openPost(p,c).catch(fail);
- return c;
-}
 
 async function membersBox(){
  const box=$('community-members');box.replaceChildren(el('p','Carregando…','muted'));
@@ -238,10 +223,10 @@ async function membersBox(){
 }
 
 function render(){
- const root=$('community-root');if(!root)return;freeUrls();root.replaceChildren();
- if(!enableCommunityPublishing){root.append(el('p','O compartilhamento com a comunidade ainda está desativado nesta versão. Seus registros ficam somente neste aparelho.','notice'));return;}
+ const root=$('community-root');if(!root)return;root.replaceChildren();
+ if(!enableCommunityPublishing){root.append(el('p','O compartilhamento com a comunidade ainda está desativado nesta versão. Suas histórias ficam somente neste aparelho.','notice'));return;}
  if(loading){root.append(el('p','Carregando sua comunidade…','muted'));return;}
- if(!user||!db){root.append(el('p','Para ver e publicar na sua comunidade, volte à tela de Entrada e entre com a conta Google. Sem conta, o aplicativo continua funcionando só neste aparelho.','notice'));return;}
+ if(!user||!db){root.append(el('p','Para ver e publicar na sua comunidade, entre com a conta Google no botão abaixo. Sem conta, o aplicativo continua funcionando só neste aparelho.','notice'));return;}
  root.append(el('p','Conectado como '+displayName()+'.','muted'));
  if(lastInvite)root.append(linkBox(lastInvite));
  let pending=null;try{pending=sessionStorage.getItem(INVITE_KEY);}catch{}
@@ -249,7 +234,7 @@ function render(){
  if(memberships.length){
   const pick=el('label','Comunidade ');const sel=el('select');sel.id='community-select';
   for(const m of memberships){const o=el('option',m.name+(m.role==='admin'?' (administração)':''));o.value=m.id;sel.append(o);}
-  sel.value=chosen?.id||'';sel.addEventListener('change',()=>{chosen=memberships.find(m=>m.id===sel.value)||null;try{localStorage.setItem(CHOSEN_KEY,sel.value);}catch{}opened.clear();clearMap();api.refresh();loadFeed().catch(fail);});
+  sel.value=chosen?.id||'';sel.addEventListener('change',()=>{chosen=memberships.find(m=>m.id===sel.value)||null;try{localStorage.setItem(CHOSEN_KEY,sel.value);}catch{}dropExtras();api.refresh();loadFeed().catch(fail);});
   pick.append(sel);root.append(pick);
  }
 
@@ -276,12 +261,8 @@ function render(){
   const list=el('div');list.id='community-members';adm.append(list);root.append(adm);
  }
 
- const head=el('div',undefined,'row');head.append(el('h3','Mural de '+chosen.name),button('Atualizar',()=>loadFeed()),button('Ver no mapa',()=>drawMap(true)));
- root.append(head,el('p','Para publicar, salve a história e use o botão "Enviar para '+chosen.name+'" na aba Meus envios.','muted'));
- if(feedError)root.append(el('p',feedError,'notice'));
- const feed=el('div');feed.id='community-feed';
- if(!posts.length&&!feedError)feed.append(el('p','Ainda não há histórias nesta comunidade.'));
- for(const p of posts)feed.append(postCard(p));
- root.append(feed,button('Sair desta comunidade',async()=>{if(!confirm('Sair de '+chosen.name+'? Você precisará de um novo convite para voltar.'))return;await fs.deleteDoc(fs.doc(db,'communities',chosen.id,'members',user.uid));await loadMemberships();posts=[];clearMap();render();api.refresh();},'danger'));
+ root.append(button('Sair desta comunidade',async()=>{if(!confirm('Sair de '+chosen.name+'? Você precisará de um novo convite para voltar.'))return;await fs.deleteDoc(fs.doc(db,'communities',chosen.id,'members',user.uid));await loadMemberships();posts=[];dropExtras();render();api.refresh();},'danger'));
 }
+export function renderCommunity(){render();}
 export function refreshCommunity(){if(loading)return;if(ready()&&chosen)return loadFeed();render();}
+export function communityLabel(){if(!enableCommunityPublishing)return '';if(!user)return 'Entrar';return chosen?chosen.name:'Comunidade';}

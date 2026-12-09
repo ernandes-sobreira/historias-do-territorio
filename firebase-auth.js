@@ -10,7 +10,7 @@ export function initEntry(onLocal,onExit,onSession){
  function showEntry(){onExit?.();el('workspace-main').hidden=true;el('entry').hidden=false;try{localStorage.removeItem(key);}catch{}}
  el('local-enter').addEventListener('click',showLocal);el('back-entry').addEventListener('click',showEntry);
  try{if(localStorage.getItem(key)==='1')showLocal();}catch{}
- if(!enableFirebaseAuth||!firebaseConfig?.projectId||!firebaseConfig?.apiKey||!firebaseConfig?.authDomain){status('Login comunitário aguardando configuração segura do Firebase. Experimente o modo local.');return;}
+ if(!enableFirebaseAuth||!firebaseConfig?.projectId||!firebaseConfig?.apiKey||!firebaseConfig?.authDomain){status('Entrada com conta indisponível. Use sem conta.');return;}
  // Load the SDK only when a dedicated project is configured; never send local training data.
  (async()=>{try{
  const [{initializeApp},authSDK]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js')]);
@@ -22,8 +22,8 @@ export function initEntry(onLocal,onExit,onSession){
  el('google-login').disabled=false;
  el('google-login').addEventListener('click',async()=>{try{el('google-login').disabled=true;await signInWithPopup(auth,new GoogleAuthProvider());showLocal();}catch(e){status(e.code==='auth/unauthorized-domain'?'Autorize o domínio deste app no Firebase.':'Não foi possível entrar. Confira a conexão e tente novamente.');}finally{el('google-login').disabled=false;}});
  el('logout').addEventListener('click',()=>signOut(auth).catch(()=>status('Não foi possível sair.')));
- onAuthStateChanged(auth,user=>{el('logout').hidden=!user;el('google-login').hidden=!!user;el('local-enter').textContent=user?'Abrir o aplicativo':'Experimentar sem conta';
-  status(user?'Conta autenticada: '+(user.displayName||'usuário')+'. '+(enableCommunityPublishing?'Abra o aplicativo e use a aba Comunidade.':'O acesso comunitário ainda está bloqueado.'):'Entre com sua conta Google para acessar sua comunidade.'+(enableCommunityPublishing?'':' A publicação comunitária ainda está bloqueada.'));
+ onAuthStateChanged(auth,user=>{el('logout').hidden=!user;el('google-login').hidden=!!user;el('local-enter').textContent=user?'Abrir o aplicativo':'Usar sem conta';
+  status(user?'Conta autenticada: '+(user.displayName||'usuário')+'. '+(enableCommunityPublishing?'Abra o aplicativo.':'O compartilhamento com a comunidade ainda está desativado.'):'Entre com sua conta Google para acessar sua comunidade.'+(enableCommunityPublishing?'':' A publicação comunitária ainda está bloqueada.'));
   Promise.resolve(onSession?.(user,app,{emulator})).catch(e=>console.warn(e));});
- }catch(e){status('Firebase indisponível. O modo de treino local continua disponível.');console.warn(e);}})();
+ }catch(e){status('Sem conexão com o serviço de contas. Você pode usar sem conta.');console.warn(e);}})();
 }

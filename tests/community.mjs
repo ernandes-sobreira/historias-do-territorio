@@ -23,48 +23,46 @@ const adminList=async path=>((await (await fetch(REST+path+'?pageSize=100',{head
 const browser=await chromium.launch({headless:true});
 const errors=[],logs=[],pages=[];let passed=0;
 const ok=name=>{passed++;console.log('PASS  '+name);};
+async function until(fn,ms=40000){const end=Date.now()+ms;for(;;){const v=await fn();if(v)return v;if(Date.now()>end)throw Error('Tempo esgotado: '+fn);await new Promise(r=>setTimeout(r,300));}}
+const openDlg=async u=>{if(!(await u.p.evaluate(()=>document.getElementById('account-dialog').open)))await u.p.locator('#account').click();};
+const closeDlg=u=>u.p.evaluate(()=>document.getElementById('account-dialog').close());
 async function open(name,hash=''){
  const context=await browser.newContext({viewport:{width:430,height:850}});
  const p=await context.newPage();
  p.on('pageerror',e=>errors.push(name+': '+e.message));
  p.on('console',m=>{if(['error','warning'].includes(m.type()))logs.push(name+' ['+m.type()+'] '+m.text().slice(0,400));});pages.push([name,p]);
- p.on('dialog',d=>d.type()==='prompt'?d.accept('Área real de teste'):d.accept());
+ p.on('dialog',d=>d.accept());
  await p.goto(url+hash);
  await p.waitForFunction(()=>typeof window.__htTestLogin==='function');
  const uid=await p.evaluate(n=>window.__htTestLogin(n.toLowerCase(),n),name);
- await p.locator('[data-tab=community]').click();
+ const u={p,context,uid,name};await openDlg(u);
  await p.waitForFunction(()=>document.querySelector('#community-root').textContent.includes('Conectado como'));
- return {p,context,uid,name};
+ return u;
 }
-const tab=(u,t)=>u.p.locator('[data-tab='+t+']').click();
-async function joinWith(u,link){if(link)await u.p.locator('#invite-input').fill(link);await u.p.getByRole('button',{name:'Entrar na comunidade'}).click();await u.p.waitForFunction(()=>!!document.querySelector('#community-feed'));}
+const tab=async(u,t)=>{await closeDlg(u);await u.p.locator('[data-tab='+t+']').click();};
+async function joinWith(u,link){if(link)await u.p.locator('#invite-input').fill(link);await u.p.getByRole('button',{name:'Entrar na comunidade'}).click();await u.p.waitForFunction(()=>!!document.querySelector('#community-select'));}
 async function lastLink(u,previous){await u.p.waitForFunction(prev=>{const i=document.querySelector('.invite-link');return i&&i.value&&i.value!==prev;},previous||'');return u.p.locator('.invite-link').inputValue();}
 const denied=(u,body,arg)=>u.p.evaluate(async([src,a])=>{const {fs,db}=window.__htTest;try{await (new Function('fs','db','a','return ('+src+')(fs,db,a)'))(fs,db,a);return 'allowed';}catch(e){return e.code||String(e);}},[body.toString(),arg]);
 async function jpegWithExif(p){
- const b64=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#33aa55';x.fillRect(0,0,320,240);return c.toDataURL('image/jpeg',.9).split(',')[1];});
+ const b64=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#f26a1b';x.fillRect(0,0,320,240);return c.toDataURL('image/jpeg',.9).split(',')[1];});
  const jpg=Buffer.from(b64,'base64');
  const payload=Buffer.concat([Buffer.from('Exif\0\0','latin1'),Buffer.from([0x49,0x49,0x2A,0,8,0,0,0,0,0,0,0,0,0]),Buffer.from('GPS-TESTE lat=-16.0712 lng=-57.6834','latin1')]);
  const len=payload.length+2;
  return Buffer.concat([Buffer.from([0xFF,0xD8,0xFF,0xE1,len>>8,len&255]),payload,jpg.subarray(2)]);
 }
-async function story(u,{title,privacy,pos}){
- const p=u.p;await tab(u,'map');
- if(pos){await p.locator('#point').click();await p.locator('#map').click({position:pos});await p.waitForFunction(()=>document.querySelector('#location-info').textContent.startsWith('Ponto:'));}
- else await p.locator('#new-story').click();
- await p.locator('#title').fill(title);await p.locator('#privacy').selectOption(privacy);
- const before=await p.locator('#photos img').count();
- await p.locator('#import-photo').setInputFiles({name:'com-gps.jpg',mimeType:'image/jpeg',buffer:await jpegWithExif(p)});
- await p.waitForFunction(n=>document.querySelectorAll('#photos img').length===n+1,before);
- await p.locator('#save').click();
- await p.waitForFunction(t=>document.querySelector('#stories-list').textContent.includes(t),title);
+const local=u=>u.p.evaluate(()=>new Promise((res,rej)=>{const q=indexedDB.open('historias-do-territorio-local-v1',1);q.onerror=()=>rej(q.error);q.onsuccess=()=>{const db=q.result;const g=db.transaction('records').objectStore('records').getAll();g.onsuccess=()=>{db.close();res(g.result.filter(r=>!r.isDraft).map(r=>({id:r.id,title:r.title,geometry:r.geometry,privacy:r.privacy,status:r.status,photos:r.photos.length})).sort((a,b)=>a.id.localeCompare(b.id)));};};}));
+const statusOf=async(u,title)=>(await local(u)).find(r=>r.title===title)?.status;
+// Postar como no aplicativo: foto, o que é, onde é, publicar.
+async function story(u,{title,privacy,pos,expect='confirmed',label}){
+ const p=u.p;await tab(u,'post');
+ await p.locator('#photo-input').setInputFiles({name:'com-gps.jpg',mimeType:'image/jpeg',buffer:await jpegWithExif(p)});
+ await p.waitForFunction(()=>document.querySelectorAll('#photos img').length===1);
+ await p.locator('#caption').fill(title);await p.locator('#privacy').selectOption(privacy);
+ await p.locator('#pick-map').click({position:pos});await p.waitForFunction(()=>document.querySelector('#location-info').textContent.includes('no mapa'));
+ if(label)assert.equal(await p.locator('#publish').textContent(),label);
+ await p.locator('#publish').click();
+ await until(async()=>(await statusOf(u,title))===expect);
 }
-const card=(u,title)=>u.p.locator('#outbox-list article',{hasText:title});
-async function send(u,title,community,again=false){
- await tab(u,'outbox');
- await card(u,title).getByRole('button',{name:(again?'Enviar atualização para ':'Enviar para ')+community}).click();
- await u.p.waitForFunction(([t,c])=>Array.from(document.querySelectorAll('#outbox-list article')).some(a=>a.textContent.includes(t)&&a.querySelector('.pill').textContent.includes('Confirmada · '+c))&&document.querySelector('#status').textContent.includes('enviada'),[title,community]);
-}
-const local=u=>u.p.evaluate(()=>new Promise((res,rej)=>{const q=indexedDB.open('historias-do-territorio-local-v1',1);q.onerror=()=>rej(q.error);q.onsuccess=()=>{const db=q.result;const g=db.transaction('records').objectStore('records').getAll();g.onsuccess=()=>{db.close();res(g.result.map(r=>({id:r.id,title:r.title,geometry:r.geometry,privacy:r.privacy,status:r.status,areaId:r.areaId,photos:r.photos.length})));};};}));
 const cell=v=>Math.floor(Math.round(v*1e6)/10000);
 
 try{
@@ -73,7 +71,7 @@ try{
  assert.equal(await prof.p.locator('#community-create').count(),0);ok('conta comum não vê a criação de comunidades');
  assert.equal(await denied(prof,(fs,db)=>fs.setDoc(fs.doc(db,'communities','x1'),{name:'X',description:'',categories:[],createdBy:'x',createdAt:fs.serverTimestamp(),bootstrapOpen:true})),'permission-denied');ok('conta comum não cria comunidade direto no banco');
  await fetch(REST+'platformAdmins/'+prof.uid,{method:'PATCH',headers:owner,body:JSON.stringify({fields:{}})});
- await prof.p.reload();await tab(prof,'community');await prof.p.waitForFunction(()=>!!document.querySelector('#community-create'));
+ await prof.p.reload();await prof.p.waitForFunction(()=>!document.querySelector('#workspace-main').hidden);await openDlg(prof);await prof.p.waitForFunction(()=>!!document.querySelector('#community-create'));
  await prof.p.locator('#community-create summary').click();await prof.p.locator('#community-name').fill('Aldeia A');await prof.p.getByRole('button',{name:'Criar comunidade e gerar convite'}).click();
  const linkA=await lastLink(prof);
  await prof.p.locator('#community-create summary').click();await prof.p.locator('#community-name').fill('Aldeia B');await prof.p.getByRole('button',{name:'Criar comunidade e gerar convite'}).click();
@@ -93,7 +91,7 @@ try{
  await joinWith(bob);assert.equal(await bob.p.locator('#community-admin').count(),0);ok('Bob entra em A como membro pelo link e não vê a administração');
  const dave=await open('Dave');await joinWith(dave,linkB);ok('Dave entra em B como administrador');
  const carol=await open('Carol');await carol.p.locator('#invite-input').fill(linkBob);await carol.p.getByRole('button',{name:'Entrar na comunidade'}).click();
- await carol.p.waitForFunction(()=>document.querySelector('#status').textContent.includes('não vale mais'));
+ await carol.p.waitForFunction(()=>document.querySelector('#status').textContent.includes('não vale mais'));await carol.p.waitForFunction(()=>!!document.querySelector('#invite-input'));
  assert.equal(await adminGet('communities/'+cidA+'/members/'+carol.uid),null);ok('convite já usado não serve para outra pessoa');
 
  // ---- Elevação de privilégio pelo cliente real ----
@@ -102,19 +100,16 @@ try{
  assert.equal(await denied(bob,(fs,db,a)=>fs.updateDoc(fs.doc(db,'communities',a.c),{name:'hack'}),{c:cidA}),'permission-denied');
  assert.equal(await denied(bob,(fs,db,a)=>fs.setDoc(fs.doc(db,'platformAdmins',a.u),{a:1}),{u:bob.uid}),'permission-denied');ok('membro comum não se promove, não cria convite, não edita a comunidade');
 
- // ---- Registro de treino não é enviado ----
- await bob.p.waitForFunction(()=>window.L&&document.querySelector('#area').options.length>=1);
- await story(bob,{title:'Treino fictício',privacy:'exact',pos:{x:150,y:150}});
- await tab(bob,'outbox');assert.ok((await card(bob,'Treino fictício').textContent()).includes('não são enviados'));assert.equal(await card(bob,'Treino fictício').getByRole('button',{name:/Enviar/}).count(),0);ok('registro do mapa de treino não tem botão de envio');
+ // ---- Sem comunidade, a história fica só no celular ----
+ await story(carol,{title:'Só da Carol',privacy:'exact',pos:{x:200,y:120},expect:'local',label:'Guardar neste celular'});
+ assert.equal((await adminList('communities/'+cidA+'/posts')).length+(await adminList('communities/'+cidB+'/posts')).length,0);ok('conta sem comunidade: a história fica só no celular e nada vai ao servidor');
 
- // ---- Três níveis de localização ----
- await bob.p.locator('#new-area').click();await bob.p.waitForFunction(()=>document.querySelector('#area-title').textContent==='Área real de teste');
- await story(bob,{title:'História aproximada',privacy:'approx',pos:{x:210,y:160}});
- await story(bob,{title:'História oculta',privacy:'hidden',pos:{x:120,y:210}});
- await story(bob,{title:'História exata',privacy:'exact',pos:{x:260,y:120}});
+ // ---- Postar com os três níveis de localização ----
+ await story(bob,{title:'História aproximada',privacy:'approx',pos:{x:210,y:120},label:'Publicar em Aldeia A'});
+ await story(bob,{title:'História oculta',privacy:'hidden',pos:{x:120,y:170}});
+ await story(bob,{title:'História exata',privacy:'exact',pos:{x:260,y:90}});
  const mine=await local(bob);const rec=t=>mine.find(r=>r.title===t);
- assert.equal((await adminList('communities/'+cidA+'/posts')).length,0);ok('salvar no celular não envia nada ao servidor');
- await send(bob,'História aproximada','Aldeia A');await send(bob,'História oculta','Aldeia A');await send(bob,'História exata','Aldeia A');
+ assert.equal((await adminList('communities/'+cidA+'/posts')).length,3);ok('Bob posta três histórias em um passo cada: foto, o que é, onde é, publicar');
 
  const a=rec('História aproximada'),[lng,lat]=a.geometry.coordinates;
  const docA=await adminGet('communities/'+cidA+'/posts/'+a.id),locA=docA.fields.location.mapValue.fields;
@@ -137,26 +132,36 @@ try{
  assert.deepEqual(Object.keys(photos[0].fields).sort(),['authorId','createdAt','data','mime']);assert.ok(!JSON.stringify(photos[0]).includes('http'));
  ok('foto enviada como bytes JPEG, sem EXIF/GPS e sem URL');
 
- // ---- Reenvio idempotente ----
- await send(bob,'História aproximada','Aldeia A',true);
- assert.equal((await adminList('communities/'+cidA+'/posts')).length,3);assert.equal((await adminList('communities/'+cidA+'/posts/'+a.id+'/photos')).length,1);ok('reenvio não duplica história nem foto');
- assert.equal((await adminList('communities/'+cidA+'/posts')).filter(d=>d.name.includes(rec('Treino fictício').id)).length,0);
+ // ---- Sem internet: fica na fila e sobe sozinha quando a rede volta, sem duplicar ----
+ await bob.context.setOffline(true);await bob.p.waitForFunction(()=>!navigator.onLine);
+ await story(bob,{title:'História sem internet',privacy:'approx',pos:{x:180,y:150},expect:'pending'});
+ await bob.p.waitForFunction(()=>document.querySelector('#feed').textContent.includes('Aguardando envio'));
+ assert.equal((await adminList('communities/'+cidA+'/posts')).length,3);
+ await bob.context.setOffline(false);await until(async()=>(await statusOf(bob,'História sem internet'))==='confirmed',90000);
+ const off=(await local(bob)).find(r=>r.title==='História sem internet');
+ assert.equal((await adminList('communities/'+cidA+'/posts')).length,4);assert.equal((await adminList('communities/'+cidA+'/posts/'+off.id+'/photos')).length,1);
+ ok('história feita sem internet fica na fila e é publicada quando a rede volta');
+ await bob.p.evaluate(id=>new Promise((res,rej)=>{const q=indexedDB.open('historias-do-territorio-local-v1',1);q.onsuccess=()=>{const db=q.result,t=db.transaction('records','readwrite'),st=t.objectStore('records'),g=st.get(id);g.onsuccess=()=>{const r=g.result;r.status='pending';delete r.sentPhotos;st.put(r);};t.oncomplete=()=>{db.close();res();};t.onerror=()=>rej(t.error);};}),off.id);
+ await bob.p.reload();await until(async()=>(await statusOf(bob,'História sem internet'))==='confirmed',90000);
+ assert.equal((await adminList('communities/'+cidA+'/posts')).length,4);assert.equal((await adminList('communities/'+cidA+'/posts/'+off.id+'/photos')).length,1);ok('reenvio depois de uma queda não duplica história nem foto');
 
- // ---- Mural, comentário e joinha na mesma comunidade ----
- await tab(alice,'community');await alice.p.getByRole('button',{name:'Atualizar'}).click();
- await alice.p.waitForFunction(()=>['História aproximada','História oculta','História exata'].every(t=>document.querySelector('#community-feed')?.textContent.includes(t)));
- const post=alice.p.locator('#community-feed article',{hasText:'História aproximada'});
- assert.ok((await post.textContent()).includes('Área aproximada'));
- await post.getByRole('button',{name:'Abrir fotos e comentários'}).click();await post.locator('img').first().waitFor();
- await post.locator('input').fill('Que bonito');await post.getByRole('button',{name:'Comentar'}).click();await post.locator('.comment',{hasText:'Alice: Que bonito'}).waitFor();
- await post.getByRole('button',{name:'Dar joinha · 0'}).click();await post.getByRole('button',{name:'Retirar joinha · 1'}).waitFor();
- ok('Alice vê as histórias de Bob, abre a foto, comenta e dá joinha');
- await alice.p.getByRole('button',{name:'Ver no mapa'}).click();await alice.p.waitForFunction(()=>!document.querySelector('#map-panel').hidden);ok('mural desenhado no mapa sem erro');
+ // ---- Histórias, comentário, joinha e mapa de calor na mesma comunidade ----
+ await tab(alice,'feed');await alice.p.getByRole('button',{name:'Atualizar'}).click();
+ await alice.p.waitForFunction(()=>['História aproximada','História oculta','História exata','História sem internet'].every(t=>document.querySelector('#feed').textContent.includes(t)));
+ const post=alice.p.locator('#feed article',{hasText:'História aproximada'});await post.scrollIntoViewIfNeeded();
+ assert.ok((await post.textContent()).includes('Região aproximada'));assert.ok((await alice.p.locator('#feed article',{hasText:'História oculta'}).textContent()).includes('Lugar não mostrado'));
+ await post.locator('img').first().waitFor();
+ await post.getByRole('button',{name:'Comentar'}).click();await post.locator('input').fill('Que bonito');await post.getByRole('button',{name:'Enviar'}).click();await post.locator('.comment',{hasText:'Alice: Que bonito'}).waitFor();
+ await post.getByRole('button',{name:'Joinha · 0'}).click();await post.getByRole('button',{name:'Tirar joinha · 1'}).waitFor();
+ ok('Alice vê as histórias de Bob com a foto, comenta e dá joinha');
+ await tab(alice,'map');await alice.p.waitForFunction(()=>Array.from(document.querySelectorAll('#map img.leaflet-tile')).some(i=>i.src.startsWith('https://tile.openstreetmap.org/')));
+ assert.equal(await alice.p.evaluate(()=>document.querySelectorAll('.leaflet-heat-pane path').length),3);
+ ok('mapa real com três manchas: a história com lugar não mostrado não aparece no mapa');
 
  // ---- Isolamento: Dave (B) e Carol (sem comunidade) não alcançam A ----
- await tab(dave,'community');await dave.p.getByRole('button',{name:'Atualizar'}).click();
- await dave.p.waitForFunction(()=>document.querySelector('#community-feed').textContent.includes('Ainda não há histórias'));
- assert.ok(!(await dave.p.locator('#community-root').textContent()).includes('História'));
+ await tab(dave,'feed');await dave.p.getByRole('button',{name:'Atualizar'}).click();
+ await dave.p.waitForFunction(()=>document.querySelector('#feed').textContent.includes('Ainda não há histórias'));
+ assert.ok(!(await dave.p.locator('#feed').textContent()).includes('História '));
  const arg={c:cidA,p:a.id,f:photos[0].name.split('/').pop()};
  for(const u of [dave,carol,prof]){
   assert.equal(await denied(u,(fs,db,a)=>fs.getDocs(fs.collection(db,'communities',a.c,'posts')),arg),'permission-denied');
@@ -173,13 +178,13 @@ try{
  assert.equal(await denied(dave,(fs,db,a)=>fs.getDocs(fs.collection(db,'communities',a.c,'posts')),{c:cidB}),'allowed');ok('Dave continua lendo a própria comunidade B');
 
  // ---- Offline: registros locais preservados com sessão ativa ----
- await bob.p.waitForFunction(()=>navigator.serviceWorker.controller&&document.querySelector('#offline').textContent.includes('pronta'),{},{timeout:60000});
- const before=await local(bob);await bob.context.setOffline(true);await bob.p.reload();await bob.p.waitForFunction(()=>document.querySelector('#area').options.length>=2);
- assert.deepEqual(await local(bob),before);assert.equal(before.length,4);await bob.context.setOffline(false);await bob.p.reload();await bob.p.waitForFunction(()=>document.querySelector('#area').options.length>=2);assert.deepEqual(await local(bob),before);
- ok('recarregar sem rede e voltar: os 4 registros locais e suas geometrias originais continuam intactos');
+ await bob.p.waitForFunction(()=>navigator.serviceWorker.controller&&document.querySelector('#offline').textContent.includes('Pronto'),{},{timeout:60000});
+ const before=await local(bob);await bob.context.setOffline(true);await bob.p.reload();await bob.p.waitForFunction(()=>!document.querySelector('#workspace-main').hidden&&document.querySelector('#feed-title').textContent.length>0);
+ assert.deepEqual(await local(bob),before);assert.equal(before.length,4);await tab(bob,'feed');await bob.p.waitForFunction(()=>document.querySelector('#feed').textContent.includes('História aproximada'));await bob.context.setOffline(false);await bob.p.reload();await bob.p.waitForFunction(()=>!document.querySelector('#workspace-main').hidden&&document.querySelector('#feed-title').textContent.length>0);assert.deepEqual(await local(bob),before);
+ ok('recarregar sem internet e voltar: as 4 histórias locais, com o ponto original, continuam intactas e visíveis');
 
  // ---- Revogação ----
- await tab(alice,'community');await alice.p.locator('#community-admin summary').click();await alice.p.getByRole('button',{name:'Ver membros'}).click();
+ await openDlg(alice);await alice.p.locator('#community-admin summary').click();await alice.p.getByRole('button',{name:'Ver membros'}).click();
  await alice.p.locator('#community-members .member',{hasText:'Bob'}).getByRole('button',{name:'Remover'}).click();
  await alice.p.waitForFunction(()=>!document.querySelector('#community-members').textContent.includes('Bob'));
  await bob.p.waitForFunction(()=>!!window.__htTest);
@@ -189,4 +194,4 @@ try{
 
  assert.deepEqual(errors,[]);ok('nenhum erro de página nas cinco sessões');
  console.log('\nRESULTADO: '+passed+' verificações aprovadas, 0 reprovadas');
-}catch(e){for(const [n,p] of pages){try{console.log('ESTADO '+n+': '+await p.evaluate(()=>document.querySelector('#status').textContent+' | '+document.querySelector('#community-root').textContent.slice(0,300)));}catch{}}console.log(logs.slice(-25).join('\n'));throw e;}finally{await browser.close();server.close();}
+}catch(e){for(const [n,p] of pages){try{console.log('ESTADO '+n+': '+await p.evaluate(()=>document.querySelector('#status').textContent+' | '+document.querySelector('#community-root').textContent.slice(0,200)+' | '+document.querySelector('#feed').textContent.slice(0,300)));}catch{}}console.log(logs.slice(-25).join('\n'));throw e;}finally{await browser.close();server.close();}
