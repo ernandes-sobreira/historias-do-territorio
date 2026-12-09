@@ -40,7 +40,7 @@
 </section>
 
 <section id="post-panel" hidden><h2>Nova história</h2>
-<label class="pick"><input id="photo-input" type="file" accept="image/*" multiple><span>Tirar ou escolher foto</span></label>
+<div class="pick-row"><button id="take-photo" type="button" class="pick">Tirar foto</button><label class="pick"><input id="photo-input" type="file" accept="image/*" multiple><span>Escolher foto</span></label></div><input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
 <div id="photos" class="photos"></div><small id="photo-count" class="muted" role="status"></small>
 <label for="caption">O que é?</label><textarea id="caption" maxlength="2000" rows="3" placeholder="Conte o que é este lugar, esta planta, esta memória"></textarea>
 <div id="categories" class="chips" role="group" aria-label="Tipo"></div>
@@ -50,6 +50,8 @@
 <button id="publish" class="primary big">Publicar</button><small id="publish-note" class="muted"></small></section>
 
 <section id="feed-panel" hidden><h2 id="feed-title">Histórias</h2><div id="feed"></div></section>
+
+<dialog id="camera-dialog"><h2>Tirar foto</h2><video id="camera-video" autoplay playsinline muted></video><div class="row"><button id="camera-shot" type="button" class="primary">Tirar foto</button><button id="camera-close" type="button" class="secondary">Cancelar</button></div></dialog>
 
 <dialog id="account-dialog"><div class="row"><h2>Conta</h2><form method="dialog"><button class="secondary small">Fechar</button></form></div><div id="community-root"></div><hr><button id="sign-out" class="secondary">Sair da conta</button><button id="back-entry" hidden>Tela de entrada</button><p class="muted"><span id="offline">Preparando uso sem internet…</span></p></dialog>
 

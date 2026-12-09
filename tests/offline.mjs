@@ -10,8 +10,8 @@ const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http:
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port+prefix;
 const GPS={latitude:-16.0712,longitude:-57.6834,accuracy:42};
-const browser=await chromium.launch({headless:true});
-const context=await browser.newContext({viewport:{width:430,height:850},permissions:['geolocation'],geolocation:GPS});
+const browser=await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+const context=await browser.newContext({viewport:{width:430,height:850},permissions:['geolocation','camera'],geolocation:GPS});
 const errors=[];
 // O SDK de contas é bloqueado aqui para o teste ficar local e determinístico.
 await context.route('https://www.gstatic.com/**',r=>r.abort());
@@ -45,7 +45,11 @@ try{
  await p.waitForFunction(()=>document.querySelector('#feed').textContent.includes('Teste B marcado no mapa'));
  await tab(p,'post');await p.locator('#caption').fill('Teste C só texto');await p.locator('#privacy').selectOption('hidden');await p.locator('#publish').click();
  await p.waitForFunction(()=>document.querySelector('#feed').textContent.includes('Teste C só texto'));
- await tab(p,'post');await photo(p,1);assert.equal(await p.locator('#photos button').textContent(),'Remover');assert.equal(await p.locator('#photo-count').textContent(),'1 foto pronta para publicar.');await p.locator('#caption').fill('Rascunho guardado');
+ await tab(p,'post');await p.locator('#take-photo').click();await p.waitForFunction(()=>document.getElementById('camera-dialog').open&&document.getElementById('camera-video').videoWidth>0);await p.locator('#camera-shot').click();
+ await p.waitForFunction(()=>document.querySelectorAll('#photos img').length===1&&!document.getElementById('camera-dialog').open);
+ assert.equal(await p.evaluate(()=>document.getElementById('camera-video').srcObject),null);
+ console.log('PASS: Tirar foto abre a câmera do computador, a foto entra na história e a câmera é desligada.');
+ assert.equal(await p.locator('#photos button').textContent(),'Remover');assert.equal(await p.locator('#photo-count').textContent(),'1 foto pronta para publicar.');await p.locator('#caption').fill('Rascunho guardado');
  const before=await until(async()=>{const s=await snapshot(p);return s.some(r=>r.isDraft&&r.description==='Rascunho guardado'&&r.photos.length===1)&&s;});
  const done=before.filter(r=>!r.isDraft);assert.equal(done.length,3);
  const a=done.find(r=>r.title.startsWith('Teste A')),b=done.find(r=>r.title.startsWith('Teste B')),c=done.find(r=>r.title.startsWith('Teste C'));

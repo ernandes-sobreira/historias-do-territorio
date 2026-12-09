@@ -76,7 +76,25 @@ async function useGPS(asked){
 async function addPhotos(files){
  if(busy||!files.length)return;busy=true;$('publish').disabled=true;
  try{for(const f of files){if(draft.photos.length>=12){say('Máximo de 12 fotos por história.');break;}try{draft.photos.push({id:uuid(),blob:await cleanPhoto(f)});await saveDraft();}catch(e){fail(e);}}}
- finally{busy=false;$('publish').disabled=false;$('photo-input').value='';renderDraft();if(draft.photos.length)$('photo-count').textContent=draft.photos.length===1?'1 foto pronta para publicar.':draft.photos.length+' fotos prontas para publicar.';}
+ finally{busy=false;$('publish').disabled=false;$('photo-input').value='';$('camera-input').value='';renderDraft();if(draft.photos.length)$('photo-count').textContent=draft.photos.length===1?'1 foto pronta para publicar.':draft.photos.length+' fotos prontas para publicar.';}
+}
+// Tirar foto: no celular abre a câmera do aparelho; no computador abre a webcam dentro do app.
+const isPhone=()=>navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let stream=null;
+function stopCamera(){for(const t of stream?.getTracks?.()||[])t.stop();stream=null;$('camera-video').srcObject=null;}
+async function takePhoto(){
+ if(draft.photos.length>=12){say('Máximo de 12 fotos por história.');return;}
+ if(isPhone()||!navigator.mediaDevices?.getUserMedia){$('camera-input').click();return;}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});}
+ catch(e){console.warn(e);say('Não foi possível abrir a câmera. Confira a permissão do navegador ou use Escolher foto.');return;}
+ $('camera-video').srcObject=stream;$('camera-dialog').showModal();
+ if(!draft.geometry)useGPS(false).catch(()=>{});
+}
+async function shoot(){
+ const v=$('camera-video');if(!v.videoWidth){say('A câmera ainda está abrindo. Tente de novo.');return;}
+ const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+ const blob=await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(Error('Não foi possível tirar a foto')),'image/jpeg',.9));
+ $('camera-dialog').close();await addPhotos([new File([blob],'camera.jpg',{type:'image/jpeg'})]);
 }
 function renderDraft(){
  for(const u of localUrls.draft)URL.revokeObjectURL(u);localUrls.draft=[];
@@ -208,6 +226,11 @@ async function boot(){
 }
 for(const n of document.querySelectorAll('[data-tab]'))n.addEventListener('click',()=>selectTab(n.dataset.tab));
 $('photo-input').addEventListener('change',()=>addPhotos(Array.from($('photo-input').files)).catch(fail));
+$('camera-input').addEventListener('change',()=>addPhotos(Array.from($('camera-input').files)).catch(fail));
+$('take-photo').addEventListener('click',()=>takePhoto().catch(fail));
+$('camera-shot').addEventListener('click',()=>shoot().catch(fail));
+$('camera-close').addEventListener('click',()=>$('camera-dialog').close());
+$('camera-dialog').addEventListener('close',stopCamera);
 $('caption').addEventListener('input',()=>{draft.description=$('caption').value;saveDraft().catch(fail);});
 $('privacy').addEventListener('change',()=>{draft.privacy=$('privacy').value;saveDraft().catch(fail);});
 $('use-gps').addEventListener('click',()=>useGPS(true).catch(fail));
