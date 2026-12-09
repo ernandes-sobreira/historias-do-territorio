@@ -68,14 +68,16 @@ A conversão é feita no aparelho por `sharedLocation()` em `store.js`, e é o �
 
 Nenhum deles usa contas Google reais nem celular real.
 
-## Em uso desde 9 dez 2026
+## Em uso desde 9 dez 2026: espaço único e aberto
 
-- Regras publicadas no console e `enableCommunityPublishing = true`.
-- `platformAdmins` tem um documento, o da conta de Ernandes. Para autorizar outra pessoa a criar comunidades, crie no console um documento em `platformAdmins` com o UID dela (Authentication, Usuários).
-- Para voltar ao bloqueio total em uma emergência, publique o conteúdo de `firestore/firestore.production.rules` no console.
-- Roteiro de uma comunidade nova: botão de conta, Criar nova comunidade, enviar o link de administrador a uma pessoa da comunidade, e pedir que ela encerre o acesso de quem criou.
+Por decisão do responsável, o aplicativo é uma comunidade só. Não há convites nem criação de comunidades na tela.
 
-Ainda não existe tela para áreas compartilhadas da comunidade nem para editar as categorias da comunidade; as regras já preveem os dois.
+- O espaço único é o documento `communities/geral`. Quem entra com qualquer conta Google vira membro comum dele automaticamente (regra de `members` para `cid == 'geral'`).
+- Consequência: qualquer pessoa com conta Google que abrir o endereço do app lê todas as histórias, fotos e lugares publicados. Sem login, nada é lido.
+- Cada pessoa só altera ou apaga o que ela mesma publicou. Quem tem `role: 'admin'` em `communities/geral/members` pode apagar histórias e comentários de outras pessoas. Hoje só a conta de Ernandes é admin; para nomear outra pessoa, troque o campo `role` dela no console.
+- Remover um membro não impede a volta, porque a entrada é aberta. A moderação possível é apagar conteúdo.
+- As regras de comunidades separadas com convite continuam no arquivo e nos testes, mas o app não as usa.
+- Para voltar ao bloqueio total em uma emergência, publique `firestore/firestore.production.rules` no console.
 
 ## Limites do plano gratuito (Spark)
 

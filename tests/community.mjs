@@ -41,8 +41,6 @@ async function open(name,hash=''){
  return u;
 }
 const tab=async(u,t)=>{await closeDlg(u);await u.p.locator('[data-tab='+t+']').click();};
-async function joinWith(u,link){if(link)await u.p.locator('#invite-input').fill(link);await u.p.getByRole('button',{name:'Entrar na comunidade'}).click();await u.p.waitForFunction(()=>!!document.querySelector('#community-select'));}
-async function lastLink(u,previous){await u.p.waitForFunction(prev=>{const i=document.querySelector('.invite-link');return i&&i.value&&i.value!==prev;},previous||'');return u.p.locator('.invite-link').inputValue();}
 const denied=(u,body,arg)=>u.p.evaluate(async([src,a])=>{const {fs,db}=window.__htTest;try{await (new Function('fs','db','a','return ('+src+')(fs,db,a)'))(fs,db,a);return 'allowed';}catch(e){return e.code||String(e);}},[body.toString(),arg]);
 async function jpegWithExif(p){
  const b64=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#f26a1b';x.fillRect(0,0,320,240);return c.toDataURL('image/jpeg',.9).split(',')[1];});

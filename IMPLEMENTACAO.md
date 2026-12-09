@@ -38,3 +38,6 @@ O projeto `historias-do-territorio` foi criado e `firebase-config.js` recebeu a 
 
 ## Atualização 0.5: postar em um passo (9 dez 2026)
 A interface foi refeita. Três botões embaixo: Mapa, + e Histórias. Postar é escolher a foto, escrever o que é, marcar onde é e publicar. O mapa é sempre o mapa real (OpenStreetMap), e os pedaços vistos com internet ficam guardados no aparelho para uso sem rede. O mapa mostra manchas de calor onde há mais fotos, usando só o que cada pessoa escolheu mostrar. Saíram o mapa de treino, as áreas locais, o desenho de polígonos, a legenda editável e a câmera própria (o celular oferece câmera ou galeria pelo seletor de foto). Com comunidade escolhida, Publicar envia na hora; sem internet, a história fica na fila e sobe quando a rede volta. As seções anteriores deste arquivo descrevem a interface antiga.
+
+## Atualização 0.6: espaço único (9 dez 2026)
+O aplicativo passou a ser uma comunidade só, aberta a qualquer conta Google. Entrar com a conta já coloca a pessoa dentro. Saíram da tela os convites, a criação de comunidades e a administração de membros. A tela de postar avisa que todos veem o que é publicado. Detalhes e consequências em FIREBASE.md.

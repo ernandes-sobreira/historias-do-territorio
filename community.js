@@ -13,7 +13,7 @@ function button(text,fn,cls='secondary'){const b=el('button',text,cls);b.type='b
 
 let api={say(){},refresh(){},sessionReady(){}};
 let fs=null,db=null,user=null;
-let loading=false,memberships=[],chosen=null,posts=[],feedError='',busy=false;
+let loading=false,memberships=[],chosen=null,posts=[],feedError='';
 const extras=new Map();
 
 function fail(e){console.error(e);api.say(message(e));render();}
