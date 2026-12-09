@@ -21,12 +21,13 @@ const owner={Authorization:'Bearer owner','Content-Type':'application/json'};
 const adminGet=async path=>{const r=await fetch(REST+path,{headers:owner});return r.status===200?r.json():null;};
 const adminList=async path=>((await (await fetch(REST+path+'?pageSize=100',{headers:owner})).json()).documents)||[];
 const browser=await chromium.launch({headless:true});
-const errors=[];let passed=0;
+const errors=[],logs=[],pages=[];let passed=0;
 const ok=name=>{passed++;console.log('PASS  '+name);};
 async function open(name,hash=''){
  const context=await browser.newContext({viewport:{width:430,height:850}});
  const p=await context.newPage();
  p.on('pageerror',e=>errors.push(name+': '+e.message));
+ p.on('console',m=>{if(['error','warning'].includes(m.type()))logs.push(name+' ['+m.type()+'] '+m.text().slice(0,400));});pages.push([name,p]);
  p.on('dialog',d=>d.type()==='prompt'?d.accept('Área real de teste'):d.accept());
  await p.goto(url+hash);
  await p.waitForFunction(()=>typeof window.__htTestLogin==='function');
@@ -188,4 +189,4 @@ try{
 
  assert.deepEqual(errors,[]);ok('nenhum erro de página nas cinco sessões');
  console.log('\nRESULTADO: '+passed+' verificações aprovadas, 0 reprovadas');
-}finally{await browser.close();server.close();}
+}catch(e){for(const [n,p] of pages){try{console.log('ESTADO '+n+': '+await p.evaluate(()=>document.querySelector('#status').textContent+' | '+document.querySelector('#community-root').textContent.slice(0,300)));}catch{}}console.log(logs.slice(-25).join('\n'));throw e;}finally{await browser.close();server.close();}
