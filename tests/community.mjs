@@ -25,7 +25,7 @@ const browser=await chromium.launch({headless:true});
 const errors=[],logs=[],pages=[];let passed=0;
 const ok=name=>{passed++;console.log('PASS  '+name);};
 async function until(fn,ms=40000){const end=Date.now()+ms;for(;;){const v=await fn();if(v)return v;if(Date.now()>end)throw Error('Tempo esgotado: '+fn);await new Promise(r=>setTimeout(r,300));}}
-const openDlg=async u=>{if(!(await u.p.evaluate(()=>document.getElementById('account-dialog').open)))await u.p.locator('#account').click();};
+const openDlg=async u=>{if(await u.p.evaluate(()=>document.getElementById('account-dialog').open))return;await u.p.waitForFunction(()=>document.getElementById('account').textContent!=='Entrar');await u.p.locator('#account').click();};
 const closeDlg=u=>u.p.evaluate(()=>document.getElementById('account-dialog').close());
 async function open(name,hash=''){
  const context=await browser.newContext({viewport:{width:430,height:850}});
@@ -75,7 +75,8 @@ try{
  await until(async()=>!!(await adminGet(G+'/members/'+bob.uid)));
  assert.equal((await adminGet(G+'/members/'+bob.uid)).fields.role.stringValue,'member');
  const panel=await bob.p.locator('#community-root').textContent();assert.ok(panel.includes('todas as pessoas'));assert.equal(await bob.p.locator('#invite-input').count(),0);
- ok('Bob entra com a conta e já participa, sem convite e sem criar nada');
+ assert.equal(await bob.p.locator('#account').textContent(),'Bob');
+ ok('Bob entra com a conta e já participa, sem convite e sem criar nada; o botão do alto mostra o nome dele');
  const alice=await open('Alice');await until(async()=>!!(await adminGet(G+'/members/'+alice.uid)));
  assert.equal(await denied(bob,(fs,db,a)=>fs.updateDoc(fs.doc(db,'communities','geral','members',a.u),{role:'admin'}),{u:bob.uid}),'permission-denied');
  assert.equal(await denied(bob,(fs,db)=>fs.updateDoc(fs.doc(db,'communities','geral'),{name:'hack'})),'permission-denied');

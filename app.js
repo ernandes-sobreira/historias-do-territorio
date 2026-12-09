@@ -149,7 +149,7 @@ function renderFeed(){
 }
 
 // ---------- Navegação ----------
-function render(){$('account').textContent=com.communityLabel()||'Conta';$('account').hidden=false;renderDraft();renderFeed();renderMap();}
+function render(){$('account').textContent=com.communityLabel();$('account').title=com.currentUser()?'Sua conta':'Entrar com Google';$('account').hidden=false;renderDraft();renderFeed();renderMap();}
 function selectTab(next){
  tab=next;for(const t of ['map','post','feed']){$(t+'-panel').hidden=t!==next;const b=document.querySelector('[data-tab="'+t+'"]');if(t===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
  if(next==='map'){renderMap();if(map)requestAnimationFrame(()=>map.invalidateSize());}
@@ -176,7 +176,8 @@ $('privacy').addEventListener('change',()=>{draft.privacy=$('privacy').value;sav
 $('use-gps').addEventListener('click',()=>useGPS(true).catch(fail));
 $('locate').addEventListener('click',()=>locate().catch(fail));
 $('publish').addEventListener('click',()=>publish().catch(fail));
-$('account').addEventListener('click',()=>{com.renderCommunity();$('account-dialog').showModal();});
+$('account').addEventListener('click',()=>{if(!com.currentUser()){$('back-entry').click();return;}com.renderCommunity();$('account-dialog').showModal();});
+$('sign-out').addEventListener('click',()=>{$('logout').click();$('back-entry').click();});
 window.addEventListener('online',()=>{updateNetwork();renderMap();com.reconnect().then(sendPending);});
 window.addEventListener('offline',()=>{updateNetwork();renderMap();});
 boot().catch(e=>{fail(e);$('offline').textContent='Armazenamento indisponível.';});

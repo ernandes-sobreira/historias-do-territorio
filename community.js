@@ -188,4 +188,4 @@ function render(){
 }
 export function renderCommunity(){render();}
 export function refreshCommunity(){if(loading)return;if(ready()&&chosen)return loadFeed();render();}
-export function communityLabel(){return user?'Conta':'Entrar';}
+export function communityLabel(){return user?displayName().split(' ')[0].slice(0,14):'Entrar';}

@@ -29,6 +29,8 @@ try{
  await p.waitForFunction(()=>Array.from(document.querySelectorAll('#map img.leaflet-tile')).some(i=>i.src.startsWith('https://tile.openstreetmap.org/')));
  console.log('PASS: o mapa real aparece ao abrir, sem nenhum botão.');
  assert.equal(await p.locator('nav.bottom button').count(),3);
+ assert.equal(await p.locator('#account').textContent(),'Entrar');await p.locator('#account').click();await p.waitForFunction(()=>!document.querySelector('#entry').hidden&&!!document.querySelector('#google-login'));await p.locator('#local-enter').click();
+ console.log('PASS: sem conta, o botão Entrar do alto leva à tela com o botão do Google.');
  await p.waitForFunction(()=>navigator.serviceWorker.controller&&document.querySelector('#offline').textContent.includes('Pronto'),{},{timeout:60000});
  await p.reload();await p.waitForFunction(()=>window.L&&Array.from(document.querySelectorAll('#map img.leaflet-tile')).some(i=>i.complete&&i.naturalWidth>0));
  await until(()=>p.evaluate(async()=>(await (await caches.open('historias-territorio-tiles-v1')).keys()).length>0));
