@@ -152,7 +152,7 @@ function renderFeed(){
 function render(){$('account').textContent=com.communityLabel()||'Conta';$('account').hidden=false;renderDraft();renderFeed();renderMap();}
 function selectTab(next){
  tab=next;for(const t of ['map','post','feed']){$(t+'-panel').hidden=t!==next;const b=document.querySelector('[data-tab="'+t+'"]');if(t===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
- if(next==='map'&&map)requestAnimationFrame(()=>map.invalidateSize());
+ if(next==='map'){renderMap();if(map)requestAnimationFrame(()=>map.invalidateSize());}
  if(next==='post'){renderDraft();if(pickMap)requestAnimationFrame(()=>{pickMap.invalidateSize();const g=draft.geometry;if(g)pickMap.setView([g.coordinates[1],g.coordinates[0]],Math.max(pickMap.getZoom(),15));else if(map)pickMap.setView(map.getCenter(),map.getZoom());});
   if(!draft.geometry)navigator.permissions?.query({name:'geolocation'}).then(s=>{if(s.state==='granted')useGPS(false).catch(fail);}).catch(()=>{});}
  if(next==='feed')renderFeed();
