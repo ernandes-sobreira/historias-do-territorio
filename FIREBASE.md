@@ -21,8 +21,8 @@ O nome do projeto ficou sem acentos porque o console do Firebase não aceita ace
 
 - `firebase-config.js` tem a configuração Web pública e `enableFirebaseAuth = true`. O botão "Entrar com Google" funciona.
 - `enableCommunityPublishing` é a chave geral da comunidade. Com ela em `false`, a aba Comunidade só mostra um aviso e nada sai do aparelho.
-- Com ela em `true` e as regras publicadas, `community.js` cuida de convites, mural, comentários, joinhas e do envio manual de cada história. Não existe envio automático: `backend.js` segue sem sincronização.
-- Registros do mapa de treino nunca ganham botão de envio.
+- Com ela em `true` e as regras publicadas, `community.js` cuida de convites, mural, comentários, joinhas e do envio manual de cada história. Nada é enviado sem a pessoa ter apertado Publicar.
+- O botão Publicar envia para a comunidade escolhida naquele momento. Sem internet, a história fica na fila ligada àquela conta e àquela comunidade, e sobe quando a rede volta. Histórias guardadas sem comunidade só saem do aparelho por um botão próprio, com confirmação.
 - O IndexedDB local (`store.js`) não foi alterado.
 
 ## Arquitetura de dados proposta (`firestore/firestore.rules`)

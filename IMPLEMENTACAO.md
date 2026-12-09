@@ -35,3 +35,6 @@ O projeto `historias-do-territorio` foi criado e `firebase-config.js` recebeu a 
 
 ## Atualização 0.4: comunidade (9 dez 2026)
 `store.js` ganhou `sharedLocation()`, a conversão única de localização para envio (oculta, quadrado de cerca de 1 km, ou exata). `community.js` implementa comunidades privadas, convites de uso único, mural, comentários, joinhas e o envio manual de cada história, com fotos em bytes no Firestore. O modo local e o IndexedDB não mudaram, e nada é enviado sem o botão Enviar. Tudo fica atrás de `enableCommunityPublishing`. Detalhes em FIREBASE.md.
+
+## Atualização 0.5: postar em um passo (9 dez 2026)
+A interface foi refeita. Três botões embaixo: Mapa, + e Histórias. Postar é escolher a foto, escrever o que é, marcar onde é e publicar. O mapa é sempre o mapa real (OpenStreetMap), e os pedaços vistos com internet ficam guardados no aparelho para uso sem rede. O mapa mostra manchas de calor onde há mais fotos, usando só o que cada pessoa escolheu mostrar. Saíram o mapa de treino, as áreas locais, o desenho de polígonos, a legenda editável e a câmera própria (o celular oferece câmera ou galeria pelo seletor de foto). Com comunidade escolhida, Publicar envia na hora; sem internet, a história fica na fila e sobe quando a rede volta. As seções anteriores deste arquivo descrevem a interface antiga.
