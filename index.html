@@ -4,7 +4,22 @@
 <header><div class="brand"><img src="./icon.svg" alt="" width="40" height="40"><h1>Histórias do Território</h1></div><div class="top-right"><span id="network" class="pill" role="status"></span><button id="account" class="ghost" hidden>Entrar</button></div></header>
 <div class="stripe" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
-<section id="entry" class="entry"><div class="entry-card"><img src="./icon.svg" alt="" width="84" height="84"><h2>Seu território.<br>Suas histórias.</h2><p>Fotos, memórias e lugares guardados por quem vive neles.</p><button id="google-login" class="primary big" disabled>Entrar com Google</button><p id="auth-status" class="muted" role="status">Preparando a entrada…</p><button id="logout" class="secondary" hidden>Sair da conta</button><button id="local-enter" class="secondary big">Usar sem conta</button><small>Sem conta, tudo fica só neste aparelho, inclusive sem internet.</small></div></section>
+<section id="entry" class="entry"><div class="entry-card">
+<img src="./icon.svg" alt="" width="84" height="84">
+<h2>Seu território.<br>Suas histórias.</h2>
+<p class="lead">Um lugar para guardar e mostrar, com fotos e no mapa, o que a sua comunidade vive e conhece.</p>
+<ol class="steps">
+<li><span class="n n1">1</span><div><strong>Tire ou escolha uma foto</strong><small>Da roça, do rio, de uma planta, de uma festa, de alguém contando uma história.</small></div></li>
+<li><span class="n n2">2</span><div><strong>Diga o que é</strong><small>Se quiser. Pode mandar só a foto.</small></div></li>
+<li><span class="n n3">3</span><div><strong>Mostre onde é</strong><small>O celular marca o lugar, ou você toca no mapa. Você escolhe se todos veem o ponto, só a região, ou nada.</small></div></li>
+<li><span class="n n4">4</span><div><strong>Veja e reaja</strong><small>As fotos de todos aparecem nas Histórias e viram manchas no mapa.</small></div></li>
+</ol>
+<button id="google-login" class="primary big" disabled>Entrar com Google</button>
+<p id="auth-status" class="muted" role="status">Preparando a entrada…</p>
+<button id="logout" class="secondary" hidden>Sair da conta</button>
+<button id="local-enter" class="secondary big">Usar sem conta</button>
+<small>Com a conta, suas histórias aparecem para todos que usam o aplicativo. Sem conta, ficam só neste aparelho. Funciona também sem internet.</small>
+</div></section>
 
 <main id="workspace-main" hidden>
 <div id="status" role="status" aria-live="polite"></div>

@@ -123,6 +123,11 @@ console.log('\n== 6. Comentários e curtidas ==');
 await t('alice comenta', ok(setDoc(doc(db('alice'), `${pA}/p1/comments/c1`), { authorId: 'alice', authorName: 'Alice', text: 'Bonito', createdAt: serverTimestamp() })));
 await t('alice não comenta em nome de bob', no(setDoc(doc(db('alice'), `${pA}/p1/comments/c2`), { authorId: 'bob', authorName: 'Bob', text: 'x', createdAt: serverTimestamp() })));
 await t('alice curte', ok(setDoc(doc(db('alice'), `${pA}/p1/likes/alice`), { createdAt: serverTimestamp() })));
+await t('alice troca a reação para preocupa', ok(updateDoc(doc(db('alice'), `${pA}/p1/likes/alice`), { kind: 'preocupa' })));
+await t('reação com tipo inventado é recusada', no(updateDoc(doc(db('alice'), `${pA}/p1/likes/alice`), { kind: 'odio' })));
+await t('bob reage com tipo válido', ok(setDoc(doc(db('bob'), `${pA}/p1/likes/bob`), { createdAt: serverTimestamp(), kind: 'bonito' })));
+await t('bob não muda a reação de alice', no(updateDoc(doc(db('bob'), `${pA}/p1/likes/alice`), { kind: 'triste' })));
+await t('reação com campo extra é recusada', no(setDoc(doc(db('alice'), `${pA}/p3/likes/alice`), { createdAt: serverTimestamp(), kind: 'gostei', peso: 10 })));
 await t('alice não curte em nome de bob', no(setDoc(doc(db('alice'), `${pA}/p1/likes/bob`), { createdAt: serverTimestamp() })));
 await t('bob não apaga o comentário de alice', no(deleteDoc(doc(db('bob'), `${pA}/p1/comments/c1`))));
 

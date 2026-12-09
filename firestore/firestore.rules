@@ -267,10 +267,15 @@ service cloud.firestore {
 
         match /likes/{uid} {
           allow read: if isMember(cid);
+          // Reação de uma pessoa a uma história: um documento por pessoa, com o tipo escolhido.
           allow create: if isMember(cid) && me() == uid
-            && request.resource.data.keys().hasOnly(['createdAt'])
-            && request.resource.data.createdAt == request.time;
-          allow update: if false;
+            && request.resource.data.keys().hasOnly(['createdAt', 'kind'])
+            && request.resource.data.createdAt == request.time
+            && (!('kind' in request.resource.data)
+                || request.resource.data.kind in ['gostei', 'bonito', 'aprendi', 'preocupa', 'triste']);
+          allow update: if isMember(cid) && me() == uid
+            && onlyChanged(['kind'])
+            && request.resource.data.kind in ['gostei', 'bonito', 'aprendi', 'preocupa', 'triste'];
           allow delete: if isMember(cid) && me() == uid;
         }
       }

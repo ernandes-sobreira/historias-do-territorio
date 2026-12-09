@@ -29,6 +29,9 @@ export function getPosts(){return ready()&&chosen?posts:[];}
 export function isMember(cid){return ready()&&memberships.some(m=>m.id===cid);}
 export function categories(){return chosen?.categories?.length?chosen.categories:null;}
 export function currentUser(){return user;}
+export const OPEN_ID='geral';
+// Com conta, a pessoa sempre pode mandar publicar; se o servidor ainda não respondeu, a história espera na fila.
+export function canPublish(){return enableCommunityPublishing&&!!user;}
 
 export function initCommunity(hooks){
  api={...api,...hooks};
@@ -78,10 +81,10 @@ async function connect(){
  await loadMemberships();
  if(chosen)await loadFeed(false);
 }
-export async function reconnect(){
+export async function reconnect(quiet=false){
  if(!enableCommunityPublishing||!user||!db||!fs||chosen||loading||!navigator.onLine)return;
  try{await connect();}catch(e){console.warn(e);}
- render();api.refresh();api.sessionReady();
+ render();api.refresh();if(!quiet)api.sessionReady();
 }
 async function loadMemberships(){
  const ids=await readProfile();const found=[],kept=[];
@@ -151,16 +154,25 @@ export function publishSummary(record){
 // ---------- Mural: fotos, joinhas e comentários de uma história ----------
 const base=p=>['communities',chosen.id,'posts',p.id];
 export const canRemove=p=>ready()&&!!chosen&&(p.authorId===user.uid||chosen.role==='admin');
+export const REACTIONS=['gostei','bonito','aprendi','preocupa','triste'];
 export async function postExtras(p){
  if(extras.has(p.id))return extras.get(p.id);
  const [photos,likes]=await Promise.all([p.photoCount?fs.getDocs(fs.collection(db,...base(p),'photos')):Promise.resolve({docs:[]}),fs.getDocs(fs.collection(db,...base(p),'likes'))]);
- const x={urls:photos.docs.map(d=>URL.createObjectURL(new Blob([d.data().data.toUint8Array()],{type:'image/jpeg'}))),likes:likes.docs.length,liked:likes.docs.some(d=>d.id===user.uid)};
- extras.set(p.id,x);return x;
-}
-export async function toggleLike(p){
- const x=await postExtras(p),r=fs.doc(db,...base(p),'likes',user.uid);
- if(x.liked){await fs.deleteDoc(r);x.liked=false;x.likes--;}else{await fs.setDoc(r,{createdAt:fs.serverTimestamp()});x.liked=true;x.likes++;}
+ const counts={};let mine=null;
+ for(const d of likes.docs){const k=REACTIONS.includes(d.data().kind)?d.data().kind:'gostei';counts[k]=(counts[k]||0)+1;if(d.id===user.uid)mine=k;}
+ const x={urls:photos.docs.map(d=>URL.createObjectURL(new Blob([d.data().data.toUint8Array()],{type:'image/jpeg'}))),counts,mine};
+ // Só guarda em memória quando as fotos esperadas já chegaram.
+ if(x.urls.length>=(p.photoCount||0))extras.set(p.id,x);
  return x;
+}
+// Reage, troca de reação ou retira (tocando de novo na mesma). Devolve true se passou a valer.
+export async function react(p,kind){
+ if(!REACTIONS.includes(kind))return false;
+ const x=await postExtras(p),r=fs.doc(db,...base(p),'likes',user.uid),old=x.mine;
+ if(old===kind){await fs.deleteDoc(r);x.counts[kind]=Math.max(0,(x.counts[kind]||1)-1);x.mine=null;return false;}
+ if(old){await fs.updateDoc(r,{kind});x.counts[old]=Math.max(0,(x.counts[old]||1)-1);}
+ else await fs.setDoc(r,{createdAt:fs.serverTimestamp(),kind});
+ x.counts[kind]=(x.counts[kind]||0)+1;x.mine=kind;return true;
 }
 export async function listComments(p){
  const snap=await fs.getDocs(fs.query(fs.collection(db,...base(p),'comments'),fs.orderBy('createdAt','asc'),fs.limit(100)));

@@ -12,7 +12,8 @@ let records=[],draft=null,map=null,pickMap=null,heat=null,dots=null,heatRenderer
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function button(text,fn,cls='secondary small'){const b=el('button',text,cls);b.type='button';b.addEventListener('click',()=>Promise.resolve().then(fn).catch(fail));return b;}
-const say=s=>{$('status').textContent=s;};
+let sayTimer=null;
+const say=s=>{$('status').textContent=s;clearTimeout(sayTimer);if(s)sayTimer=setTimeout(()=>{$('status').textContent='';},7000);};
 function fail(e){console.error(e);say('Não foi possível concluir: '+(e?.message||String(e)));}
 function persist(r){const snapshot=structuredClone(r);const next=writes.catch(()=>{}).then(()=>write('records',snapshot));writes=next;return next;}
 const visible=()=>records.filter(r=>!r.isDraft&&r.areaId!=='practice');
@@ -84,7 +85,7 @@ function renderDraft(){
  if($('caption').value!==draft.description)$('caption').value=draft.description;$('privacy').value=draft.privacy;
  const chips=$('categories');chips.replaceChildren();
  for(const c of cats()){const b=button(c,async()=>{draft.category=draft.category===c?'':c;await saveDraft();renderDraft();},'');b.setAttribute('aria-pressed',String(draft.category===c));chips.append(b);}
- const c=com.currentCommunity();$('publish').textContent=c?'Publicar':'Guardar neste celular';$('publish-note').textContent=c?'Todas as pessoas que entram no aplicativo com uma conta veem o que você publica.':'Sem conta, a história fica só neste celular.';
+ const c=com.canPublish();$('publish').textContent=c?'Publicar':'Guardar neste celular';$('publish-note').textContent=c?'Todas as pessoas que entram no aplicativo com uma conta veem o que você publica.':'Sem conta, a história fica só neste celular.';
  renderPin();
 }
 async function publish(){
@@ -93,8 +94,8 @@ async function publish(){
  if(!r.photos.length&&!text){say('Escolha uma foto ou escreva o que é.');return;}
  r.description=text.slice(0,2000);r.category=r.category||'Outros';r.title=(text.split(/\r?\n/)[0]||r.category).slice(0,120);r.privacy=$('privacy').value;
  r.isDraft=false;r.createdAt=new Date().toISOString();
- const c=com.currentCommunity(),u=com.currentUser();
- if(c&&u){r.status='pending';r.target={cid:c.id,name:c.name,uid:u.uid};}else{r.status='local';r.target=null;}
+ const u=com.currentUser();
+ if(com.canPublish()){r.status='pending';r.target={cid:com.OPEN_ID,uid:u.uid};}else{r.status='local';r.target=null;}
  if(!records.includes(r))records.push(r);await persist(r);
  draft=newDraft();renderDraft();selectTab('feed');
  say(r.target?(navigator.onLine?'Publicando…':'Guardada no celular. Será publicada quando a internet voltar.'):'História guardada neste celular.');
@@ -103,7 +104,8 @@ async function publish(){
 // Envia o que a pessoa mandou publicar. Só para a comunidade e a conta escolhidas na hora.
 async function sendPending(){
  const u=com.currentUser();if(sending||!u||!navigator.onLine)return;sending=true;
- try{for(const r of visible().filter(r=>r.status==='pending'&&r.target?.uid===u.uid&&com.isMember(r.target.cid))){
+ try{if(!com.currentCommunity())await com.reconnect(true);
+  for(const r of visible().filter(r=>r.status==='pending'&&r.target?.uid===u.uid&&com.isMember(r.target.cid))){
   r.status='sending';await persist(r);renderFeed();
   try{const out=await com.publishRecord(r,r.target.cid);r.status='confirmed';r.communityId=out.communityId;r.communityName=out.communityName;await persist(r);say('História publicada.');}
   catch(e){r.status='pending';await persist(r);throw e;}
@@ -117,22 +119,38 @@ function head(name,pill){const h=el('div',undefined,'story-head');h.append(el('s
 function localCard(r){
  const c=el('article',undefined,'story');c.dataset.id=r.id;
  const strip=el('div',undefined,'photos');for(const p of r.photos){const img=el('img');const u=URL.createObjectURL(p.blob);localUrls.feed.push(u);img.src=u;img.alt='Foto da história';img.loading='lazy';strip.append(img);}
- const body=el('div',undefined,'story-body');body.append(el('p',r.description||r.title),el('small',r.category+' · '+where(r.privacy,!!r.geometry)));
- const actions=el('div',undefined,'story-actions'),com_=com.currentCommunity();
- if(r.status==='local'&&com_)actions.append(button('Publicar',async()=>{if(!confirm(com.publishSummary(r)))return;const u=com.currentUser();r.status='pending';r.target={cid:com_.id,name:com_.name,uid:u.uid};await persist(r);renderFeed();await sendPending();},'primary small'));
+ const body=el('div',undefined,'story-body');if(r.description)body.append(el('p',r.description));body.append(el('small',r.category+' · '+where(r.privacy,!!r.geometry)));
+ const actions=el('div',undefined,'story-actions');
+ if(r.status==='local'&&com.canPublish())actions.append(button('Publicar',async()=>{if(!confirm(com.publishSummary(r)))return;const u=com.currentUser();r.status='pending';r.target={cid:com.OPEN_ID,uid:u.uid};await persist(r);renderFeed();await sendPending();},'primary small'));
  actions.append(button('Apagar',async()=>{if(!confirm(r.status==='confirmed'?'Apagar a cópia deste celular? A história continua publicada.':'Apagar esta história e suas fotos deste celular?'))return;await writes;await remove('records',r.id);records=records.filter(x=>x.id!==r.id);render();},'danger small'));
  body.append(actions);c.append(head('Você',LABEL[r.status]),strip,body);return c;
 }
+// Reações: nomes e desenhos são uma primeira proposta, para a turma trocar pelos dela.
+const ICON={
+ gostei:['Gostei','#d7261e','<path d="M12 21s-8-5.2-8-11a4.6 4.6 0 0 1 8-3 4.6 4.6 0 0 1 8 3c0 5.8-8 11-8 11z"/>',true],
+ bonito:['Que bonito','#f9a11b','<circle cx="12" cy="12" r="5"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4M4.2 4.2l2.8 2.8M17 17l2.8 2.8M19.8 4.2 17 7M7 17l-2.8 2.8" stroke="#f9a11b" stroke-width="2.2" stroke-linecap="round" fill="none"/>',true],
+ aprendi:['Aprendi','#2e8b57','<path d="M12 22v-9M12 13C12 8 8 6 3 6c0 5 3 8 9 7zM12 11c0-4 3-7 9-7 0 5-3 8-9 7z"/>',true],
+ preocupa:['Preocupa','#b5651d','<path d="M12 3 1.5 21h21z"/><path d="M12 10v5M12 17.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>',false],
+ triste:['Triste','#5b7c99','<path d="M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/>',false]};
+const icon=(k,size=20)=>'<svg viewBox="0 0 24 24" width="'+size+'" height="'+size+'" fill="'+ICON[k][1]+'" aria-hidden="true">'+ICON[k][2]+'</svg>';
+// Ao reagir, a tela se enche da reação: as boas sobem, as não tão boas descem devagar.
+function burst(k){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const good=ICON[k][3],layer=el('div',undefined,'burst '+(good?'up':'down'));
+ for(let i=0;i<18;i++){const s=el('i');s.innerHTML=icon(k,22+Math.round(Math.random()*26));s.style.left=(4+Math.random()*92)+'%';s.style.animationDelay=(Math.random()*.5)+'s';s.style.animationDuration=(1.6+Math.random()*1.2)+'s';layer.append(s);}
+ document.body.append(layer);setTimeout(()=>layer.remove(),3600);
+}
 function serverCard(p){
  const c=el('article',undefined,'story');c.dataset.id=p.id;
- const strip=el('div',undefined,'photos'),body=el('div',undefined,'story-body'),actions=el('div',undefined,'story-actions'),zone=el('div',undefined,'comments');
- const like=button('Joinha',async()=>{paint(await com.toggleLike(p));});
- const paint=x=>{like.textContent=(x.liked?'Tirar joinha':'Joinha')+' · '+x.likes;like.className=x.liked?'primary small':'secondary small';};
+ const strip=el('div',undefined,'photos'),body=el('div',undefined,'story-body'),reactions=el('div',undefined,'reactions'),actions=el('div',undefined,'story-actions'),zone=el('div',undefined,'comments');
+ const paint=x=>{reactions.replaceChildren(...com.REACTIONS.map(k=>{const b=el('button',undefined,'react'+(x.mine===k?' on':''));b.type='button';b.innerHTML=icon(k);b.append(el('span',ICON[k][0]),el('b',String(x.counts[k]||0)));b.setAttribute('aria-label',ICON[k][0]+', '+(x.counts[k]||0));b.setAttribute('aria-pressed',String(x.mine===k));b.addEventListener('click',()=>com.react(p,k).then(on=>{if(on)burst(k);return com.postExtras(p);}).then(paint).catch(fail));return b;}));};
  const showComments=async()=>{zone.replaceChildren();for(const m of await com.listComments(p))zone.append(el('p',m.author+': '+m.text,'comment'));const form=el('div',undefined,'comment-form'),input=el('input');input.placeholder='Escrever comentário';input.maxLength=2000;form.append(input,button('Enviar',async()=>{await com.addComment(p,input.value);await showComments();},'primary small'));zone.append(form);};
- actions.append(like,button('Comentar',showComments));
+ actions.append(button('Comentar',showComments));
  if(com.canRemove(p))actions.append(button('Apagar',async()=>{if(confirm('Apagar esta história para todos?'))await com.removePost(p);},'danger small'));
- body.append(el('p',p.description||p.title),el('small',p.category+' · '+where(p.privacy,!!p.location)),actions,zone);
+ if(p.description)body.append(el('p',p.description));
+ body.append(el('small',p.category+' · '+where(p.privacy,!!p.location)),reactions,actions,zone);
  c.append(head(p.authorName||'Participante'),strip,body);
+ paint({counts:{},mine:null});
  c.load=()=>com.postExtras(p).then(x=>{strip.replaceChildren(...x.urls.map(u=>{const img=el('img');img.src=u;img.alt='Foto da história';return img;}));paint(x);}).catch(e=>console.warn(e));
  return c;
 }

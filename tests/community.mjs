@@ -109,6 +109,19 @@ try{
  assert.equal(bytes[0],0xFF);assert.equal(bytes[1],0xD8);assert.ok(!txt.includes('Exif')&&!txt.includes('GPS-TESTE'));assert.ok(!JSON.stringify(photos[0]).includes('http'));
  ok('foto enviada como bytes JPEG, sem EXIF/GPS e sem URL');
 
+ // ---- Só a foto, sem texto e sem lugar ----
+ await tab(bob,'post');await bob.p.locator('#photo-input').setInputFiles({name:'so-foto.jpg',mimeType:'image/jpeg',buffer:await jpegWithExif(bob.p)});
+ await bob.p.waitForFunction(()=>document.querySelectorAll('#photos img').length===1);await bob.p.locator('#publish').click();
+ await until(async()=>(await adminList(G+'/posts')).length===4);
+ const only=(await adminList(G+'/posts')).find(d=>d.fields.description.stringValue==='');
+ assert.equal(only.fields.photoCount.integerValue,'1');assert.ok('nullValue' in only.fields.location);
+ await until(async()=>(await adminList(G+'/posts/'+only.name.split('/').pop()+'/photos')).length===1);
+ await until(()=>bob.p.evaluate(id=>!!document.querySelector('#feed article[data-id="'+id+'"] img'),only.name.split('/').pop()));
+ await fetch(REST+G+'/posts/'+only.name.split('/').pop()+'/photos/'+(await adminList(G+'/posts/'+only.name.split('/').pop()+'/photos'))[0].name.split('/').pop(),{method:'DELETE',headers:owner});
+ await fetch(REST+G+'/posts/'+only.name.split('/').pop(),{method:'DELETE',headers:owner});
+ await bob.p.evaluate(()=>new Promise(res=>{const q=indexedDB.open('historias-do-territorio-local-v1',1);q.onsuccess=()=>{const t=q.result.transaction('records','readwrite'),st=t.objectStore('records'),g=st.getAll();g.onsuccess=()=>{for(const r of g.result)if(!r.isDraft&&!r.description)st.delete(r.id);};t.oncomplete=()=>res();};}));await bob.p.reload();await bob.p.waitForFunction(()=>!document.querySelector('#workspace-main').hidden);
+ ok('dá para publicar só a foto, sem texto e sem lugar, e ela aparece na história logo depois de publicar');
+
  // ---- Sem internet: fila, envio ao voltar, sem duplicar ----
  await bob.context.setOffline(true);await bob.p.waitForFunction(()=>!navigator.onLine);
  await story(bob,{title:'História sem internet',privacy:'approx',pos:{x:180,y:150},expect:'pending'});
@@ -128,9 +141,13 @@ try{
  assert.ok((await post.textContent()).includes('Região aproximada'));assert.ok((await alice.p.locator('#feed article',{hasText:'História oculta'}).textContent()).includes('Lugar não mostrado'));
  await post.locator('img').first().waitFor();
  await post.getByRole('button',{name:'Comentar'}).click();await post.locator('input').fill('Que bonito');await post.getByRole('button',{name:'Enviar'}).click();await post.locator('.comment',{hasText:'Alice: Que bonito'}).waitFor();
- await post.getByRole('button',{name:'Joinha · 0'}).click();await post.getByRole('button',{name:'Tirar joinha · 1'}).waitFor();
+ await post.getByRole('button',{name:'Que bonito, 0'}).click();await post.getByRole('button',{name:'Que bonito, 1'}).waitFor();
+ assert.ok(await alice.p.evaluate(()=>document.querySelectorAll('.burst.up i').length)>=10);
+ await post.getByRole('button',{name:'Preocupa, 0'}).click();await post.getByRole('button',{name:'Preocupa, 1'}).waitFor();await post.getByRole('button',{name:'Que bonito, 0'}).waitFor();
+ assert.ok(await alice.p.evaluate(()=>document.querySelectorAll('.burst.down i').length)>=10);
+ const liked=await adminList(G+'/posts/'+a.id+'/likes');assert.equal(liked.length,1);assert.equal(liked[0].fields.kind.stringValue,'preocupa');
  assert.equal(await post.getByRole('button',{name:'Apagar'}).count(),0);
- ok('Alice vê as histórias de Bob com a foto, comenta e dá joinha, e não tem botão para apagar a história dele');
+ ok('Alice vê a foto de Bob, comenta e reage; a tela se enche da reação (boas sobem, não tão boas descem) e vale uma reação por pessoa');
  await tab(alice,'map');await alice.p.waitForFunction(()=>Array.from(document.querySelectorAll('#map img.leaflet-tile')).some(i=>i.src.startsWith('https://tile.openstreetmap.org/')));
  assert.equal(await alice.p.evaluate(()=>document.querySelectorAll('.leaflet-heat-pane path').length),3);
  ok('mapa real com três manchas: a história com lugar oculto não aparece no mapa');
