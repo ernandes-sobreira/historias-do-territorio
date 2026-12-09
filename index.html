@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d7261e"><meta name="description" content="Fotos, histórias e mapa do território, feitos pela comunidade"><title>Histórias do Território</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous"><link rel="stylesheet" href="./style.css"><script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script><script type="module" src="./app.js"></script></head>
 <body>
-<header><div class="brand"><img src="./icon.svg" alt="" width="40" height="40"><h1>Histórias do Território</h1></div><div class="top-right"><span id="network" class="pill" role="status"></span><button id="account" class="ghost" hidden>Comunidade</button></div></header>
+<header><div class="brand"><img src="./icon.svg" alt="" width="40" height="40"><h1>Histórias do Território</h1></div><div class="top-right"><span id="network" class="pill" role="status"></span><button id="account" class="ghost" hidden>Conta</button></div></header>
 <div class="stripe" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <section id="entry" class="entry"><div class="entry-card"><img src="./icon.svg" alt="" width="84" height="84"><h2>Seu território.<br>Suas histórias.</h2><p>Fotos, memórias e lugares guardados por quem vive neles.</p><button id="google-login" class="primary big" disabled>Entrar com Google</button><p id="auth-status" class="muted" role="status">Preparando a entrada…</p><button id="logout" class="secondary" hidden>Sair da conta</button><button id="local-enter" class="secondary big">Usar sem conta</button><small>Sem conta, tudo fica só neste aparelho, inclusive sem internet.</small></div></section>
@@ -18,12 +18,12 @@
 <div id="categories" class="chips" role="group" aria-label="Tipo"></div>
 <label>Onde é? <small>Toque no mapa para marcar ou corrigir.</small></label><div id="pick-map" aria-label="Mapa para marcar o lugar"></div>
 <div class="row"><span id="location-info" class="muted">Nenhum lugar marcado.</span><button id="use-gps" class="secondary small">Usar minha posição</button></div>
-<label for="privacy">Quem vê o lugar</label><select id="privacy"><option value="approx">Mostrar só a região (quadrado de cerca de 1 km)</option><option value="exact">Mostrar o ponto exato</option><option value="hidden">Não mostrar o lugar</option></select>
-<button id="publish" class="primary big">Publicar</button></section>
+<label for="privacy">Quem vê o lugar</label><select id="privacy"><option value="approx">Todos veem só a região (quadrado de cerca de 1 km)</option><option value="exact">Todos veem o ponto exato</option><option value="hidden">Ninguém vê o lugar</option></select>
+<button id="publish" class="primary big">Publicar</button><small id="publish-note" class="muted"></small></section>
 
 <section id="feed-panel" hidden><h2 id="feed-title">Histórias</h2><div id="feed"></div></section>
 
-<dialog id="account-dialog"><div class="row"><h2>Comunidade</h2><form method="dialog"><button class="secondary small">Fechar</button></form></div><div id="community-root"></div><hr><button id="back-entry" class="secondary">Trocar de conta ou sair</button><p class="muted"><span id="offline">Preparando uso sem internet…</span></p></dialog>
+<dialog id="account-dialog"><div class="row"><h2>Conta</h2><form method="dialog"><button class="secondary small">Fechar</button></form></div><div id="community-root"></div><hr><button id="back-entry" class="secondary">Trocar de conta ou sair</button><p class="muted"><span id="offline">Preparando uso sem internet…</span></p></dialog>
 
 <nav class="bottom" aria-label="Navegação"><button data-tab="map" aria-current="page">Mapa</button><button data-tab="post" class="plus" aria-label="Nova história">+</button><button data-tab="feed">Histórias</button></nav>
 </main>

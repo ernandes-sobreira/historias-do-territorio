@@ -161,6 +161,22 @@ await t('bob lista as próprias associações', ok(getDocs(query(collectionGroup
 await t('bob não lista as associações de dave', no(getDocs(query(collectionGroup(db('bob'), 'members'), where('uid', '==', 'dave')))));
 await t('bob não lista todas as associações', no(getDocs(collectionGroup(db('bob'), 'members'))));
 
+console.log('\n== 8b. Espaço único aberto (geral) ==');
+await t('prof cria o espaço geral', ok(setDoc(doc(db('prof'), 'communities/geral'), community('prof', 'Histórias do Território'))));
+const openJoin = (uid, extra = {}) => ({ uid, role: 'member', displayName: uid, joinedAt: serverTimestamp(), ...extra });
+await t('anon não lê histórias do espaço geral', no(getDocs(collection(anon, 'communities/geral/posts'))));
+await t('erin (logada, ainda fora) não lê histórias do espaço geral', no(getDocs(collection(db('erin'), 'communities/geral/posts'))));
+await t('erin não entra no geral como admin', no(setDoc(doc(db('erin'), 'communities/geral/members/erin'), openJoin('erin', { role: 'admin' }))));
+await t('erin não inscreve outra pessoa no geral', no(setDoc(doc(db('erin'), 'communities/geral/members/zed'), openJoin('zed'))));
+await t('erin entra sozinha no geral como membro', ok(setDoc(doc(db('erin'), 'communities/geral/members/erin'), openJoin('erin'))));
+await t('erin não se promove no geral', no(updateDoc(doc(db('erin'), 'communities/geral/members/erin'), { role: 'admin' })));
+await t('erin publica no geral', ok(setDoc(doc(db('erin'), 'communities/geral/posts/g1'), post('erin'))));
+await t('erin lê histórias do geral', ok(getDocs(collection(db('erin'), 'communities/geral/posts'))));
+await t('erin não edita o espaço geral', no(updateDoc(doc(db('erin'), 'communities/geral'), { name: 'x' })));
+await t('entrada aberta não vale para outra comunidade', no(setDoc(doc(db('erin'), 'communities/B/members/erin'), openJoin('erin'))));
+await t('erin (membro do geral) continua sem ler a comunidade B', no(getDocs(collection(db('erin'), 'communities/B/posts'))));
+await t('frank entra no geral e não edita a história de erin', (async () => { await assertSucceeds(setDoc(doc(db('frank'), 'communities/geral/members/frank'), openJoin('frank'))); await assertFails(updateDoc(doc(db('frank'), 'communities/geral/posts/g1'), { title: 'x', updatedAt: serverTimestamp() })); await assertFails(deleteDoc(doc(db('frank'), 'communities/geral/posts/g1'))); })());
+
 console.log('\n== 9. Revogação de acesso ==');
 await t('alice remove bob de A', ok(deleteDoc(doc(db('alice'), 'communities/A/members/bob'))));
 await t('bob removido não lê mais publicações de A', no(getDoc(doc(db('bob'), `${pA}/p1`))));

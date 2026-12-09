@@ -84,7 +84,7 @@ function renderDraft(){
  if($('caption').value!==draft.description)$('caption').value=draft.description;$('privacy').value=draft.privacy;
  const chips=$('categories');chips.replaceChildren();
  for(const c of cats()){const b=button(c,async()=>{draft.category=draft.category===c?'':c;await saveDraft();renderDraft();},'');b.setAttribute('aria-pressed',String(draft.category===c));chips.append(b);}
- const c=com.currentCommunity();$('publish').textContent=c?'Publicar em '+c.name:'Guardar neste celular';
+ const c=com.currentCommunity();$('publish').textContent=c?'Publicar':'Guardar neste celular';$('publish-note').textContent=c?'Todas as pessoas que entram no aplicativo com uma conta veem o que você publica.':'Sem conta, a história fica só neste celular.';
  renderPin();
 }
 async function publish(){
@@ -97,7 +97,7 @@ async function publish(){
  if(c&&u){r.status='pending';r.target={cid:c.id,name:c.name,uid:u.uid};}else{r.status='local';r.target=null;}
  if(!records.includes(r))records.push(r);await persist(r);
  draft=newDraft();renderDraft();selectTab('feed');
- say(r.target?(navigator.onLine?'Enviando para '+r.target.name+'…':'Guardada no celular. Será enviada para '+r.target.name+' quando a internet voltar.'):'História guardada neste celular.');
+ say(r.target?(navigator.onLine?'Publicando…':'Guardada no celular. Será publicada quando a internet voltar.'):'História guardada neste celular.');
  sendPending();
 }
 // Envia o que a pessoa mandou publicar. Só para a comunidade e a conta escolhidas na hora.
@@ -105,7 +105,7 @@ async function sendPending(){
  const u=com.currentUser();if(sending||!u||!navigator.onLine)return;sending=true;
  try{for(const r of visible().filter(r=>r.status==='pending'&&r.target?.uid===u.uid&&com.isMember(r.target.cid))){
   r.status='sending';await persist(r);renderFeed();
-  try{const out=await com.publishRecord(r,r.target.cid);r.status='confirmed';r.communityId=out.communityId;r.communityName=out.communityName;await persist(r);say('História publicada em '+out.communityName+'.');}
+  try{const out=await com.publishRecord(r,r.target.cid);r.status='confirmed';r.communityId=out.communityId;r.communityName=out.communityName;await persist(r);say('História publicada.');}
   catch(e){r.status='pending';await persist(r);throw e;}
  }}catch(e){fail(e);if(navigator.onLine)setTimeout(sendPending,15000);}finally{sending=false;render();}
 }
@@ -119,9 +119,9 @@ function localCard(r){
  const strip=el('div',undefined,'photos');for(const p of r.photos){const img=el('img');const u=URL.createObjectURL(p.blob);localUrls.feed.push(u);img.src=u;img.alt='Foto da história';img.loading='lazy';strip.append(img);}
  const body=el('div',undefined,'story-body');body.append(el('p',r.description||r.title),el('small',r.category+' · '+where(r.privacy,!!r.geometry)));
  const actions=el('div',undefined,'story-actions'),com_=com.currentCommunity();
- if(r.status==='local'&&com_)actions.append(button('Publicar em '+com_.name,async()=>{if(!confirm(com.publishSummary(r)))return;const u=com.currentUser();r.status='pending';r.target={cid:com_.id,name:com_.name,uid:u.uid};await persist(r);renderFeed();await sendPending();},'primary small'));
- actions.append(button('Apagar',async()=>{if(!confirm(r.status==='confirmed'?'Apagar a cópia deste celular? A história continua na comunidade.':'Apagar esta história e suas fotos deste celular?'))return;await writes;await remove('records',r.id);records=records.filter(x=>x.id!==r.id);render();},'danger small'));
- body.append(actions);c.append(head('Você',LABEL[r.status]+(r.status!=='local'&&r.target?.name?' · '+r.target.name:'')),strip,body);return c;
+ if(r.status==='local'&&com_)actions.append(button('Publicar',async()=>{if(!confirm(com.publishSummary(r)))return;const u=com.currentUser();r.status='pending';r.target={cid:com_.id,name:com_.name,uid:u.uid};await persist(r);renderFeed();await sendPending();},'primary small'));
+ actions.append(button('Apagar',async()=>{if(!confirm(r.status==='confirmed'?'Apagar a cópia deste celular? A história continua publicada.':'Apagar esta história e suas fotos deste celular?'))return;await writes;await remove('records',r.id);records=records.filter(x=>x.id!==r.id);render();},'danger small'));
+ body.append(actions);c.append(head('Você',LABEL[r.status]),strip,body);return c;
 }
 function serverCard(p){
  const c=el('article',undefined,'story');c.dataset.id=p.id;
@@ -130,7 +130,7 @@ function serverCard(p){
  const paint=x=>{like.textContent=(x.liked?'Tirar joinha':'Joinha')+' · '+x.likes;like.className=x.liked?'primary small':'secondary small';};
  const showComments=async()=>{zone.replaceChildren();for(const m of await com.listComments(p))zone.append(el('p',m.author+': '+m.text,'comment'));const form=el('div',undefined,'comment-form'),input=el('input');input.placeholder='Escrever comentário';input.maxLength=2000;form.append(input,button('Enviar',async()=>{await com.addComment(p,input.value);await showComments();},'primary small'));zone.append(form);};
  actions.append(like,button('Comentar',showComments));
- if(com.canRemove(p))actions.append(button('Apagar',async()=>{if(confirm('Apagar esta história da comunidade para todos?'))await com.removePost(p);},'danger small'));
+ if(com.canRemove(p))actions.append(button('Apagar',async()=>{if(confirm('Apagar esta história para todos?'))await com.removePost(p);},'danger small'));
  body.append(el('p',p.description||p.title),el('small',p.category+' · '+where(p.privacy,!!p.location)),actions,zone);
  c.append(head(p.authorName||'Participante'),strip,body);
  c.load=()=>com.postExtras(p).then(x=>{strip.replaceChildren(...x.urls.map(u=>{const img=el('img');img.src=u;img.alt='Foto da história';return img;}));paint(x);}).catch(e=>console.warn(e));
@@ -139,7 +139,7 @@ function serverCard(p){
 function renderFeed(){
  for(const u of localUrls.feed)URL.revokeObjectURL(u);localUrls.feed=[];observer?.disconnect();
  const feed=$('feed'),com_=com.currentCommunity(),posts=com.getPosts(),server=new Set(posts.map(p=>p.id));
- $('feed-title').textContent=com_?'Histórias de '+com_.name:'Histórias neste celular';
+ $('feed-title').textContent=com_?'Histórias':'Histórias neste celular';
  const items=[...visible().filter(r=>!server.has(r.id)).map(r=>({t:Date.parse(r.createdAt)||0,node:()=>localCard(r)})),...posts.map(p=>({t:p.createdAt?.toMillis?.()||Date.now(),node:()=>serverCard(p)}))].sort((a,b)=>b.t-a.t);
  feed.replaceChildren();
  if(com_)feed.append(button('Atualizar',()=>com.refreshCommunity()));
@@ -177,6 +177,6 @@ $('use-gps').addEventListener('click',()=>useGPS(true).catch(fail));
 $('locate').addEventListener('click',()=>locate().catch(fail));
 $('publish').addEventListener('click',()=>publish().catch(fail));
 $('account').addEventListener('click',()=>{com.renderCommunity();$('account-dialog').showModal();});
-window.addEventListener('online',()=>{updateNetwork();renderMap();sendPending();});
+window.addEventListener('online',()=>{updateNetwork();renderMap();com.reconnect().then(sendPending);});
 window.addEventListener('offline',()=>{updateNetwork();renderMap();});
 boot().catch(e=>{fail(e);$('offline').textContent='Armazenamento indisponível.';});

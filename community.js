@@ -5,14 +5,15 @@ import {enableCommunityPublishing} from './firebase-config.js';
 import {sharedLocation,describeShared,fitPhoto,uuid} from './store.js';
 
 const SDK='https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
-const CREATED_KEY='ht-created-communities-v1',CHOSEN_KEY='ht-chosen-community-v1',INVITE_KEY='ht-pending-invite-v1';
+// O aplicativo inteiro é uma comunidade só: quem entra com a conta já participa.
+const OPEN='geral';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function button(text,fn,cls='secondary'){const b=el('button',text,cls);b.type='button';b.addEventListener('click',()=>Promise.resolve().then(fn).catch(fail));return b;}
 
 let api={say(){},refresh(){},sessionReady(){}};
-let fs=null,db=null,user=null,isPlatformAdmin=false;
-let loading=false,memberships=[],chosen=null,posts=[],feedError='',busy=false,lastInvite=null;
+let fs=null,db=null,user=null;
+let loading=false,memberships=[],chosen=null,posts=[],feedError='',busy=false;
 const extras=new Map();
 
 function fail(e){console.error(e);api.say(message(e));render();}
@@ -31,9 +32,6 @@ export function currentUser(){return user;}
 
 export function initCommunity(hooks){
  api={...api,...hooks};
- // Convite recebido por link: guardado só nesta sessão até a pessoa entrar com a conta.
- const m=/^#convite=([A-Za-z0-9-]{8,64})\.([A-Za-z0-9]{12,64})$/.exec(location.hash);
- if(m){try{sessionStorage.setItem(INVITE_KEY,m[1]+'.'+m[2]);}catch{}history.replaceState(null,'',location.pathname+location.search);}
  render();
 }
 
@@ -49,23 +47,19 @@ export async function setSession(nextUser,app,options={}){
    catch{db=fs.getFirestore(app);}
    if(options.emulator){fs.connectFirestoreEmulator(db,'127.0.0.1',8085);window.__htTest={fs,db};}
   }
-  await loadMemberships();
-  if(chosen)await loadFeed(false);
+  await connect();
  }catch(e){feedError=message(e);}
  // Só agora a tela aparece: nada redesenha depois enquanto a pessoa digita um convite.
  loading=false;render();api.refresh();api.sessionReady();
 }
 
 async function closeSession(){
- const old=db;user=null;memberships=[];chosen=null;posts=[];isPlatformAdmin=false;lastInvite=null;dropExtras();
+ const old=db;user=null;memberships=[];chosen=null;posts=[];dropExtras();
  // Ao sair, apaga a cópia local dos dados da comunidade (cache do Firestore).
  if(old&&fs){db=null;try{await fs.terminate(old);await fs.clearIndexedDbPersistence(old);}catch(e){console.warn(e);}}
 }
 
-async function sha256(text){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join('');}
-function newCode(){const abc='ABCDEFGHJKMNPQRSTUVWXYZ23456789';const r=crypto.getRandomValues(new Uint8Array(20));return Array.from(r,b=>abc[b%abc.length]).join('');}
 const displayName=()=>(user?.displayName||'Participante').trim().slice(0,80)||'Participante';
-const inviteLink=(cid,code)=>location.origin+location.pathname+'#convite='+cid+'.'+code;
 
 async function readProfile(){
  const snap=await fs.getDoc(fs.doc(db,'users',user.uid));
@@ -75,8 +69,21 @@ async function writeProfile(list){
  await fs.setDoc(fs.doc(db,'users',user.uid),{displayName:displayName(),communities:[...new Set(list)].slice(0,20),updatedAt:fs.serverTimestamp()});
 }
 
+// Entra sozinho no espaço único (como membro comum) e carrega as histórias.
+async function connect(){
+ const mine=fs.doc(db,'communities',OPEN,'members',user.uid);
+ const snap=await fs.getDoc(mine).catch(()=>null);
+ if(!snap?.exists())await fs.setDoc(mine,{uid:user.uid,role:'member',displayName:displayName(),joinedAt:fs.serverTimestamp()});
+ const ids=await readProfile();if(!ids.includes(OPEN))await writeProfile([...ids,OPEN]);
+ await loadMemberships();
+ if(chosen)await loadFeed(false);
+}
+export async function reconnect(){
+ if(!enableCommunityPublishing||!user||!db||!fs||chosen||loading||!navigator.onLine)return;
+ try{await connect();}catch(e){console.warn(e);}
+ render();api.refresh();api.sessionReady();
+}
 async function loadMemberships(){
- isPlatformAdmin=(await fs.getDoc(fs.doc(db,'platformAdmins',user.uid)).catch(()=>null))?.exists()||false;
  const ids=await readProfile();const found=[],kept=[];
  for(const cid of ids){
   try{
@@ -88,49 +95,7 @@ async function loadMemberships(){
  }
  if(navigator.onLine&&kept.length!==ids.length)await writeProfile(kept).catch(()=>{});
  memberships=found;
- let want=null;try{want=localStorage.getItem(CHOSEN_KEY);}catch{}
- chosen=memberships.find(m=>m.id===want)||memberships[0]||null;
-}
-
-async function join(raw){
- const m=/([A-Za-z0-9-]{8,64})\.([A-Za-z0-9]{12,64})\s*$/.exec((raw||'').trim());
- if(!m)throw Error('Convite inválido. Cole o link completo que você recebeu.');
- if(!navigator.onLine)throw Error('Entrar em uma comunidade precisa de internet.');
- const [,cid,code]=m,iid=await sha256(code);
- const mine=fs.doc(db,'communities',cid,'members',user.uid);
- const already=await fs.getDoc(mine).catch(()=>null);
- if(!already?.exists()){
-  let done=false;
-  // O papel vem do convite. O cliente não lê o convite, então tenta 'member' e depois 'admin';
-  // as regras recusam o papel que não for exatamente o do convite.
-  for(const role of ['member','admin']){
-   const b=fs.writeBatch(db);
-   b.set(mine,{uid:user.uid,role,displayName:displayName(),inviteId:iid,joinedAt:fs.serverTimestamp()});
-   b.update(fs.doc(db,'communities',cid,'invites',iid),{usedBy:user.uid,usedAt:fs.serverTimestamp()});
-   try{await b.commit();done=true;break;}catch(e){if(e?.code!=='permission-denied')throw e;}
-  }
-  if(!done)throw Error('Este convite não vale mais. Ele pode ter sido usado, ter vencido ou estar incompleto.');
- }
- await writeProfile([...(await readProfile()),cid]);
- try{sessionStorage.removeItem(INVITE_KEY);localStorage.setItem(CHOSEN_KEY,cid);}catch{}
- await loadMemberships();await loadFeed(false).catch(()=>{});
- api.say('Você entrou na comunidade '+(chosen?.name||'')+'.');
-}
-
-async function createInvite(cid,role){
- if(!navigator.onLine)throw Error('Criar convite precisa de internet.');
- const code=newCode(),iid=await sha256(code);
- await fs.setDoc(fs.doc(db,'communities',cid,'invites',iid),{role,createdBy:user.uid,createdAt:fs.serverTimestamp(),expiresAt:fs.Timestamp.fromMillis(Date.now()+7*86400000),usedBy:null,usedAt:null});
- return inviteLink(cid,code);
-}
-
-async function createCommunity(name){
- name=(name||'').trim().slice(0,80);if(!name)throw Error('Escreva o nome da comunidade.');
- const cid=uuid();
- await fs.setDoc(fs.doc(db,'communities',cid),{name,description:'',categories:['Roça','Água','Caminho','Plantas','Memória','Outros'],createdBy:user.uid,createdAt:fs.serverTimestamp(),bootstrapOpen:true});
- const link=await createInvite(cid,'admin');
- try{const list=JSON.parse(localStorage.getItem(CREATED_KEY)||'[]');list.push({id:cid,name});localStorage.setItem(CREATED_KEY,JSON.stringify(list.slice(-50)));}catch{}
- lastInvite={label:'Convite de administrador para '+name+' (uso único, vale 7 dias)',link};
+ chosen=memberships.find(m=>m.id===OPEN)||null;
 }
 
 function postsRef(cid){return fs.collection(db,'communities',cid,'posts');}
@@ -180,7 +145,7 @@ export async function publishRecord(record,cid){
  return {communityId:cid,communityName:target.name,privacy};
 }
 export function publishSummary(record){
- return 'Enviar "'+(record.title||'Sem título')+'" para a comunidade '+chosen.name+'?\n\nLocalização que será enviada: '+describeShared(record)+'.\nFotos: '+Math.min(12,(record.photos||[]).length)+'.\n\nTodos os membros desta comunidade poderão ver.';
+ return 'Publicar "'+(record.title||'Sem título')+'"?\n\nLocalização que será mostrada: '+describeShared(record)+'.\nFotos: '+Math.min(12,(record.photos||[]).length)+'.\n\nTodas as pessoas que entram no aplicativo poderão ver.';
 }
 
 // ---------- Mural: fotos, joinhas e comentários de uma história ----------
@@ -212,57 +177,15 @@ export async function removePost(p){
 }
 
 // ---------- Interface ----------
-function linkBox(info){const box=el('div',undefined,'notice');box.append(el('strong',info.label));const input=el('input');input.readOnly=true;input.value=info.link;input.className='invite-link';box.append(input,button('Copiar link',async()=>{try{await navigator.clipboard.writeText(info.link);api.say('Link copiado.');}catch{input.select();api.say('Selecione e copie o link.');}}),el('small','Envie este link só para a pessoa convidada. Ele funciona uma única vez.'));return box;}
-
-async function membersBox(){
- const box=$('community-members');box.replaceChildren(el('p','Carregando…','muted'));
- const snap=await fs.getDocs(fs.collection(db,'communities',chosen.id,'members'));box.replaceChildren();
- for(const d of snap.docs){const m=d.data();const row=el('div',undefined,'row member');row.append(el('span',m.displayName+' · '+(m.role==='admin'?'administrador(a)':'membro')));
-  if(d.id!==user.uid){row.append(button(m.role==='admin'?'Tornar membro':'Tornar administrador(a)',async()=>{await fs.updateDoc(d.ref,{role:m.role==='admin'?'member':'admin'});await membersBox();}),button('Remover',async()=>{if(!confirm('Remover '+m.displayName+' desta comunidade?'))return;await fs.deleteDoc(d.ref);await membersBox();},'danger'));}
-  box.append(row);}
-}
-
 function render(){
  const root=$('community-root');if(!root)return;root.replaceChildren();
  if(!enableCommunityPublishing){root.append(el('p','O compartilhamento com a comunidade ainda está desativado nesta versão. Suas histórias ficam somente neste aparelho.','notice'));return;}
  if(loading){root.append(el('p','Carregando sua comunidade…','muted'));return;}
  if(!user||!db){root.append(el('p','Para ver e publicar na sua comunidade, entre com a conta Google no botão abaixo. Sem conta, o aplicativo continua funcionando só neste aparelho.','notice'));return;}
  root.append(el('p','Conectado como '+displayName()+'.','muted'));
- if(lastInvite)root.append(linkBox(lastInvite));
- let pending=null;try{pending=sessionStorage.getItem(INVITE_KEY);}catch{}
-
- if(memberships.length){
-  const pick=el('label','Comunidade ');const sel=el('select');sel.id='community-select';
-  for(const m of memberships){const o=el('option',m.name+(m.role==='admin'?' (administração)':''));o.value=m.id;sel.append(o);}
-  sel.value=chosen?.id||'';sel.addEventListener('change',()=>{chosen=memberships.find(m=>m.id===sel.value)||null;try{localStorage.setItem(CHOSEN_KEY,sel.value);}catch{}dropExtras();api.refresh();loadFeed().catch(fail);});
-  pick.append(sel);root.append(pick);
- }
-
- const joinBox=el('details');joinBox.id='community-join';joinBox.open=!memberships.length||!!pending;
- joinBox.append(el('summary',memberships.length?'Entrar em outra comunidade com convite':'Entrar em uma comunidade com convite'));
- const code=el('input');code.id='invite-input';code.placeholder='Cole aqui o link do convite';if(pending)code.value=pending;
- joinBox.append(el('p','Cada comunidade é privada. Para entrar, você precisa de um convite enviado por quem administra a comunidade.','muted'),code,button('Entrar na comunidade',async()=>{if(busy)return;busy=true;try{await join(code.value);}finally{busy=false;render();api.refresh();}},''));
- root.append(joinBox);
-
- if(isPlatformAdmin){
-  const box=el('details');box.id='community-create';box.append(el('summary','Criar nova comunidade (coordenação)'));
-  const name=el('input');name.id='community-name';name.placeholder='Nome da comunidade';name.maxLength=80;
-  box.append(el('p','Você cria a comunidade e recebe um convite de administrador para entregar a ela. Você não vira membro e não vê as histórias.','muted'),name,button('Criar comunidade e gerar convite',async()=>{await createCommunity(name.value);render();},''));
-  root.append(box);
- }
- if(!chosen)return;
-
- if(chosen.role==='admin'){
-  const adm=el('details');adm.id='community-admin';adm.append(el('summary','Administração de '+chosen.name));
-  adm.append(button('Criar convite de membro',async()=>{lastInvite={label:'Convite de membro para '+chosen.name+' (uso único, vale 7 dias)',link:await createInvite(chosen.id,'member')};render();}),
-   button('Criar convite de administrador(a)',async()=>{lastInvite={label:'Convite de administrador para '+chosen.name+' (uso único, vale 7 dias)',link:await createInvite(chosen.id,'admin')};render();}),
-   button('Ver membros',membersBox));
-  if(chosen.bootstrapOpen)adm.append(el('p','Quem criou esta comunidade ainda pode emitir convites de administrador. Quando a equipe de administração estiver completa, encerre esse acesso.','muted'),button('Encerrar o acesso de quem criou',async()=>{if(!confirm('Depois disso, só administradores da comunidade criam convites. Não dá para desfazer. Continuar?'))return;await fs.updateDoc(fs.doc(db,'communities',chosen.id),{bootstrapOpen:false});await loadMemberships();render();}));
-  const list=el('div');list.id='community-members';adm.append(list);root.append(adm);
- }
-
- root.append(button('Sair desta comunidade',async()=>{if(!confirm('Sair de '+chosen.name+'? Você precisará de um novo convite para voltar.'))return;await fs.deleteDoc(fs.doc(db,'communities',chosen.id,'members',user.uid));await loadMemberships();posts=[];dropExtras();render();api.refresh();},'danger'));
+ root.append(el('p',chosen?'Tudo o que você publica aparece para todas as pessoas que entram no aplicativo com uma conta.':'Ainda sem conexão com o servidor. Suas histórias ficam guardadas neste celular e você pode publicar depois.','notice'));
+ if(feedError)root.append(el('p',feedError,'muted'));
 }
 export function renderCommunity(){render();}
 export function refreshCommunity(){if(loading)return;if(ready()&&chosen)return loadFeed();render();}
-export function communityLabel(){if(!enableCommunityPublishing)return '';if(!user)return 'Entrar';return chosen?chosen.name:'Comunidade';}
+export function communityLabel(){return user?'Conta':'Entrar';}

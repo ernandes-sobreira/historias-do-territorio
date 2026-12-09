@@ -103,6 +103,16 @@ service cloud.firestore {
 
         // Entrada somente por convite válido, no mesmo lote que marca o convite
         // como usado. O papel vem do convite, nunca do cliente.
+        // Espaço único do aplicativo ('geral'): qualquer conta entra sozinha, sempre como
+        // membro comum. Decisão do responsável em 9 dez 2026: o app é uma comunidade só.
+        allow create: if signedIn() && me() == uid && cid == 'geral'
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'displayName', 'joinedAt'])
+          && request.resource.data.keys().hasAll(['uid', 'role', 'displayName', 'joinedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.role == 'member'
+          && text(request.resource.data.displayName, 1, 80)
+          && request.resource.data.joinedAt == request.time;
+
         allow create: if signedIn() && me() == uid
           && !exists(memberPath(cid, uid))
           && request.resource.data.keys().hasOnly(['uid', 'role', 'displayName', 'inviteId', 'joinedAt'])
