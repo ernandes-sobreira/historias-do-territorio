@@ -41,3 +41,6 @@ A interface foi refeita. Três botões embaixo: Mapa, + e Histórias. Postar é 
 
 ## Atualização 0.6: espaço único (9 dez 2026)
 O aplicativo passou a ser uma comunidade só, aberta a qualquer conta Google. Entrar com a conta já coloca a pessoa dentro. Saíram da tela os convites, a criação de comunidades e a administração de membros. A tela de postar avisa que todos veem o que é publicado. Detalhes e consequências em FIREBASE.md.
+
+## Atualização 0.7: início, reações e correções de foto (9 dez 2026)
+A primeira aba virou Início: saudação, números (histórias, fotos, lugares), últimas fotos e o mapa ao lado em telas largas. As histórias ganharam cinco reações (Gostei, Que bonito, Aprendi, Preocupa, Triste), definidas em `ICON` no `app.js` e em `REACTIONS` no `community.js`, com a lista espelhada nas regras do Firestore. Correções: o botão que retira a foto do rascunho dizia "Tirar" e passou a dizer "Remover"; o cartão insiste até as fotos chegarem; com conta, publicar sempre entra na fila, mesmo antes de o servidor responder.
