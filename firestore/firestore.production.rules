@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Regras PUBLICADAS hoje no projeto historias-do-territorio: tudo bloqueado.
+// Só substituir por firestore.rules depois do teste com duas contas reais.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,265 @@
+rules_version = '2';
+
+// Histórias do Território — regras do Cloud Firestore (PROPOSTA, testada em emulador).
+// NÃO PUBLICADA: a produção continua com "allow read, write: if false" até a
+// implementação do cliente e o teste com duas contas reais.
+//
+// Estrutura:
+//   /platformAdmins/{uid}                      só pelo console; autoriza criar comunidades
+//   /users/{uid}                               perfil individual (somente o dono)
+//   /communities/{cid}                         comunidade privada (nome, categorias)
+//     /members/{uid}                           membro e papel: 'admin' | 'member'
+//     /invites/{sha256 do código}              convite de uso único, com validade
+//     /areas/{areaId}                          áreas e territórios (escrita só de admin)
+//     /posts/{postId}                          história, com privacidade de localização
+//       /photos/{photoId}                      JPEG em bytes (sem Storage, sem link público)
+//       /comments/{commentId}
+//       /likes/{uid}
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function memberPath(cid, u) {
+      return /databases/$(database)/documents/communities/$(cid)/members/$(u);
+    }
+    function invitePath(cid, iid) {
+      return /databases/$(database)/documents/communities/$(cid)/invites/$(iid);
+    }
+    function isMember(cid) { return signedIn() && exists(memberPath(cid, me())); }
+    function isAdmin(cid) {
+      return isMember(cid) && get(memberPath(cid, me())).data.role == 'admin';
+    }
+    function isPlatformAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/platformAdmins/$(me()));
+    }
+    function communityData(cid) {
+      return get(/databases/$(database)/documents/communities/$(cid)).data;
+    }
+    function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function unchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+    function onlyChanged(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // ---------- Administradores da plataforma (somente console) ----------
+    match /platformAdmins/{uid} {
+      allow get: if signedIn() && me() == uid;
+      allow list, write: if false;
+    }
+
+    // ---------- Perfil individual ----------
+    match /users/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt', 'updatedAt'])
+        && text(request.resource.data.displayName, 1, 80);
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // Um usuário pode descobrir as próprias associações (consulta collectionGroup
+    // filtrada por uid == próprio uid). Nunca as de outra pessoa.
+    match /{path=**}/members/{uid} {
+      allow read: if signedIn() && resource.data.uid == me();
+    }
+
+    // ---------- Comunidades ----------
+    match /communities/{cid} {
+      allow get: if isMember(cid) || (isPlatformAdmin() && resource.data.createdBy == me());
+      allow list: if false;
+
+      // Criação restrita a quem está em /platformAdmins. O criador NÃO vira membro:
+      // entrega um convite de admin à comunidade e perde esse poder quando a
+      // comunidade fecha o bootstrap.
+      allow create: if isPlatformAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'description', 'categories', 'createdBy', 'createdAt', 'bootstrapOpen'])
+        && text(request.resource.data.name, 1, 80)
+        && text(request.resource.data.description, 0, 500)
+        && request.resource.data.categories is list && request.resource.data.categories.size() <= 12
+        && request.resource.data.createdBy == me()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.bootstrapOpen == true;
+
+      allow update: if isAdmin(cid)
+        && onlyChanged(['name', 'description', 'categories', 'bootstrapOpen'])
+        && text(request.resource.data.name, 1, 80)
+        && text(request.resource.data.description, 0, 500)
+        && request.resource.data.categories is list && request.resource.data.categories.size() <= 12
+        // bootstrapOpen só pode ser fechado, nunca reaberto
+        && (request.resource.data.bootstrapOpen == resource.data.bootstrapOpen
+            || request.resource.data.bootstrapOpen == false);
+
+      allow delete: if false;
+
+      // ----- Membros -----
+      match /members/{uid} {
+        allow read: if isMember(cid);
+
+        // Entrada somente por convite válido, no mesmo lote que marca o convite
+        // como usado. O papel vem do convite, nunca do cliente.
+        allow create: if signedIn() && me() == uid
+          && !exists(memberPath(cid, uid))
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'displayName', 'inviteId', 'joinedAt'])
+          && request.resource.data.uid == uid
+          && text(request.resource.data.displayName, 1, 80)
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.inviteId is string
+          && exists(invitePath(cid, request.resource.data.inviteId))
+          && get(invitePath(cid, request.resource.data.inviteId)).data.usedBy == null
+          && get(invitePath(cid, request.resource.data.inviteId)).data.expiresAt > request.time
+          && request.resource.data.role == get(invitePath(cid, request.resource.data.inviteId)).data.role
+          && getAfter(invitePath(cid, request.resource.data.inviteId)).data.usedBy == uid;
+
+        // O próprio membro só altera o nome exibido. Papel: só admin, e só de outra pessoa.
+        allow update: if (signedIn() && me() == uid && isMember(cid)
+                          && onlyChanged(['displayName'])
+                          && text(request.resource.data.displayName, 1, 80))
+          || (isAdmin(cid) && me() != uid
+              && onlyChanged(['role'])
+              && request.resource.data.role in ['admin', 'member']);
+
+        allow delete: if (signedIn() && me() == uid) || (isAdmin(cid) && me() != uid);
+      }
+
+      // ----- Convites (ID = SHA-256 hexadecimal do código secreto) -----
+      match /invites/{iid} {
+        allow read: if isAdmin(cid);
+
+        allow create: if iid.matches('^[0-9a-f]{64}$')
+          && request.resource.data.keys().hasOnly(['role', 'createdBy', 'createdAt', 'expiresAt', 'usedBy', 'usedAt'])
+          && request.resource.data.createdBy == me()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt < request.time + duration.value(30, 'd')
+          && request.resource.data.usedBy == null
+          && request.resource.data.usedAt == null
+          && (
+            (isAdmin(cid) && request.resource.data.role in ['admin', 'member'])
+            // Bootstrap: o criador emite o primeiro convite de admin enquanto aberto.
+            || (isPlatformAdmin()
+                && communityData(cid).createdBy == me()
+                && communityData(cid).bootstrapOpen == true
+                && request.resource.data.role == 'admin')
+          );
+
+        // Consumo: só marca usedBy/usedAt, uma única vez, junto com a criação do membro.
+        allow update: if signedIn()
+          && resource.data.usedBy == null
+          && resource.data.expiresAt > request.time
+          && onlyChanged(['usedBy', 'usedAt'])
+          && request.resource.data.usedBy == me()
+          && request.resource.data.usedAt == request.time
+          && getAfter(memberPath(cid, me())).data.inviteId == iid;
+
+        allow delete: if isAdmin(cid);
+      }
+
+      // ----- Áreas e territórios mapeados -----
+      match /areas/{areaId} {
+        allow read: if isMember(cid);
+        allow create, update: if isAdmin(cid)
+          && request.resource.data.keys().hasOnly(['name', 'description', 'vertices', 'createdBy', 'updatedAt'])
+          && text(request.resource.data.name, 1, 120)
+          && request.resource.data.vertices is list
+          && request.resource.data.vertices.size() <= 500
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isAdmin(cid);
+      }
+
+      // ----- Publicações e histórias -----
+      // Localização:
+      //   hidden -> location == null (nenhuma coordenada no servidor)
+      //   approx -> somente índices INTEIROS de células de 0,05° (x0,y0,x1,y1);
+      //             números com casas decimais são recusados
+      //   exact  -> ponto {kind,lat,lng,accuracy?} ou polígono {kind,vertices}
+      function validApprox(l) {
+        return l is map
+          && l.keys().hasOnly(['x0', 'y0', 'x1', 'y1'])
+          && l.keys().hasAll(['x0', 'y0', 'x1', 'y1'])
+          && l.x0 is int && l.y0 is int && l.x1 is int && l.y1 is int
+          && l.x0 >= -3600 && l.x1 <= 3600 && l.y0 >= -1800 && l.y1 <= 1800
+          && l.x1 > l.x0 && l.y1 > l.y0;
+      }
+      function validExact(l) {
+        return l is map && (
+          (l.kind == 'point'
+            && l.keys().hasOnly(['kind', 'lat', 'lng', 'accuracy'])
+            && l.lat is number && l.lng is number
+            && l.lat >= -90 && l.lat <= 90 && l.lng >= -180 && l.lng <= 180)
+          || (l.kind == 'polygon'
+            && l.keys().hasOnly(['kind', 'vertices'])
+            && l.vertices is list && l.vertices.size() >= 3 && l.vertices.size() <= 300)
+        );
+      }
+      function validPost(d) {
+        return d.keys().hasOnly(['authorId', 'authorName', 'title', 'description', 'category', 'privacy', 'location', 'photoCount', 'createdAt', 'updatedAt'])
+          && d.keys().hasAll(['authorId', 'authorName', 'title', 'description', 'category', 'privacy', 'location', 'photoCount', 'createdAt', 'updatedAt'])
+          && text(d.authorName, 1, 80)
+          && text(d.title, 1, 120)
+          && text(d.description, 0, 5000)
+          && text(d.category, 1, 60)
+          && d.photoCount is int && d.photoCount >= 0 && d.photoCount <= 12
+          && d.updatedAt == request.time
+          && (
+            (d.privacy == 'hidden' && d.location == null)
+            || (d.privacy == 'approx' && validApprox(d.location))
+            || (d.privacy == 'exact' && validExact(d.location))
+          );
+      }
+
+      match /posts/{postId} {
+        allow read: if isMember(cid);
+        allow create: if isMember(cid)
+          && validPost(request.resource.data)
+          && request.resource.data.authorId == me()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isMember(cid)
+          && resource.data.authorId == me()
+          && unchanged(['authorId', 'createdAt'])
+          && validPost(request.resource.data);
+        allow delete: if isMember(cid) && (resource.data.authorId == me() || isAdmin(cid));
+
+        // Fotos como bytes no próprio Firestore: sem Storage (plano Blaze) e sem
+        // URL pública. A remoção de EXIF/GPS é feita no aparelho (recodificação em
+        // canvas); as regras não conseguem inspecionar o conteúdo do JPEG.
+        match /photos/{photoId} {
+          allow read: if isMember(cid);
+          allow create: if isMember(cid)
+            && get(/databases/$(database)/documents/communities/$(cid)/posts/$(postId)).data.authorId == me()
+            && request.resource.data.keys().hasOnly(['authorId', 'mime', 'width', 'height', 'data', 'createdAt'])
+            && request.resource.data.authorId == me()
+            && request.resource.data.mime == 'image/jpeg'
+            && request.resource.data.data is bytes
+            && request.resource.data.data.size() <= 900 * 1024
+            && request.resource.data.createdAt == request.time;
+          allow update: if false;
+          allow delete: if isMember(cid) && (resource.data.authorId == me() || isAdmin(cid));
+        }
+
+        match /comments/{commentId} {
+          allow read: if isMember(cid);
+          allow create: if isMember(cid)
+            && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt'])
+            && request.resource.data.authorId == me()
+            && text(request.resource.data.authorName, 1, 80)
+            && text(request.resource.data.text, 1, 2000)
+            && request.resource.data.createdAt == request.time;
+          allow update: if false;
+          allow delete: if isMember(cid) && (resource.data.authorId == me() || isAdmin(cid));
+        }
+
+        match /likes/{uid} {
+          allow read: if isMember(cid);
+          allow create: if isMember(cid) && me() == uid
+            && request.resource.data.keys().hasOnly(['createdAt'])
+            && request.resource.data.createdAt == request.time;
+          allow update: if false;
+          allow delete: if isMember(cid) && me() == uid;
+        }
+      }
+    }
+  }
+}

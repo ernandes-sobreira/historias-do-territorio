@@ -1,4 +1,4 @@
-const CACHE='historias-territorio-shell-v2';const ROOT=new URL('./',self.location.href);
+const CACHE='historias-territorio-shell-v3';const ROOT=new URL('./',self.location.href);
 const ASSETS=['./','./index.html','./style.css','./app.js','./store.js','./manifest.webmanifest','./icon.svg','./backend.js','./firebase-auth.js','./firebase-config.js'].map(x=>new URL(x,ROOT).href);
 const LEAFLET=[['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js','sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='],['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=']];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS);await Promise.all(LEAFLET.map(async ([url,integrity])=>{const req=new Request(url,{mode:'cors',credentials:'omit',integrity,cache:'reload'});const res=await fetch(req);if(!res.ok)throw Error('Leaflet indisponível');await c.put(url,res);}));await self.skipWaiting();})()));

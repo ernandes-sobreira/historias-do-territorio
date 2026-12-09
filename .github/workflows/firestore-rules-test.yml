@@ -1,0 +1,28 @@
+name: Teste das regras do Firestore
+on:
+  push:
+    paths:
+      - 'firestore/**'
+      - '.github/workflows/firestore-rules-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rules-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: firestore
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Usar o JDK 21 já presente no runner
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - run: npm install --no-audit --no-fund
+      # Emulador local com projeto "demo-": nenhuma credencial e nenhum acesso à produção.
+      - run: npm test

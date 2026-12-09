@@ -1,0 +1,14 @@
+{
+  "name": "historias-do-territorio-firestore-rules",
+  "private": true,
+  "type": "module",
+  "description": "Testes das regras do Firestore em emulador local. Nada aqui é carregado pelo aplicativo.",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-historias \"node rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "firebase": "12.19.0",
+    "firebase-tools": "15.38.1"
+  }
+}
