@@ -17,6 +17,9 @@ async function attach(p){const data=await p.evaluate(()=>{const c=document.creat
 async function mapTab(p){await p.locator('[data-tab=map]').click();}
 try{
  let p=await context.newPage();hooks(p);await p.goto(url);
+ await p.waitForFunction(()=>document.querySelector('#area').options.length>=1);
+ assert.equal(await p.locator('#google-login').isDisabled(),true);
+ await p.locator('#local-enter').click();
  await p.waitForFunction(()=>window.L&&navigator.serviceWorker.controller&&document.querySelector('#offline').textContent.includes('pronta'),{},{timeout:60000});
  await context.setOffline(true);await p.waitForFunction(()=>!navigator.onLine);
  await p.locator('#photo').click();await p.waitForFunction(()=>document.querySelector('#video').videoWidth>0);
@@ -34,5 +37,11 @@ try{
  assert.deepEqual(await snapshot(p),before);
  await context.setOffline(false);await p.waitForFunction(()=>navigator.onLine);await p.reload();await p.waitForFunction(()=>document.querySelector('#area').options.length===2);assert.deepEqual(await snapshot(p),before);
  assert.equal(new Set(before.map(x=>x.id)).size,4);assert.deepEqual(errors,[]);
+ await mapTab(p);await p.locator('#public-map').click();
+ await p.waitForFunction(()=>document.querySelector('#area-title').textContent==='Mapa público de referência');
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll('img.leaflet-tile')).some(img=>img.src.startsWith('https://tile.openstreetmap.org/')));
+ await p.locator('#toggle-basemap').click();
+ await p.waitForFunction(()=>!document.querySelector('img.leaflet-tile'));
+ console.log('PASS: tela de entrada, mapa real sob consentimento, solicitações OSM e remoção da camada.');
  console.log('PASS: 3 histórias com fotos, GPS fictício, polígono, sem coordenada, rascunho, troca de área, reabertura offline, reconexão sem duplicatas locais. Nenhum teste de servidor ou celular real.');
 }finally{await browser.close();server.close();}
