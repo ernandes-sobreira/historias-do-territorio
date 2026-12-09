@@ -150,6 +150,7 @@ try{
  ok('Alice vê a foto de Bob, comenta e reage; a tela se enche da reação (boas sobem, não tão boas descem) e vale uma reação por pessoa');
  await tab(alice,'map');await alice.p.waitForFunction(()=>Array.from(document.querySelectorAll('#map img.leaflet-tile')).some(i=>i.src.startsWith('https://tile.openstreetmap.org/')));
  assert.equal(await alice.p.evaluate(()=>document.querySelectorAll('.leaflet-heat-pane path').length),3);
+ assert.equal(await alice.p.locator('#hello').textContent(),'Olá, Alice!');await alice.p.waitForFunction(()=>document.querySelectorAll('#recent .tile img[src]').length===4);assert.ok((await alice.p.locator('#stats').textContent()).includes('4histórias'));
  ok('mapa real com três manchas: a história com lugar oculto não aparece no mapa');
  const arg={p:a.id};
  assert.equal(await denied(alice,(fs,db,a)=>fs.updateDoc(fs.doc(db,'communities','geral','posts',a.p),{title:'x',updatedAt:fs.serverTimestamp()}),arg),'permission-denied');

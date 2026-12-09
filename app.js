@@ -8,7 +8,7 @@ import * as com from './community.js';
 const $=id=>document.getElementById(id);
 const DEFAULTS=['Roça','Água','Caminho','Plantas','Memória','Outros'];
 const VIEW_KEY='ht-map-view-v1',BRAZIL={center:[-14.2,-53.5],zoom:4};
-let records=[],draft=null,map=null,pickMap=null,heat=null,dots=null,heatRenderer=null,pin=null,tab='map',busy=false,sending=false,writes=Promise.resolve(),localUrls={draft:[],feed:[]},observer=null,fitted=false;
+let records=[],draft=null,map=null,pickMap=null,heat=null,dots=null,heatRenderer=null,pin=null,tab='map',busy=false,sending=false,writes=Promise.resolve(),localUrls={draft:[],feed:[],home:[]},observer=null,fitted=false;
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function button(text,fn,cls='secondary small'){const b=el('button',text,cls);b.type='button';b.addEventListener('click',()=>Promise.resolve().then(fn).catch(fail));return b;}
@@ -51,7 +51,7 @@ function renderMap(){
  for(const p of pts){
   const ll=[p.c[1],p.c[0]];
   L.circleMarker(ll,{renderer:heatRenderer,pane:'heat',radius:(p.approx?30:22)+5*Math.min(p.w,5),stroke:false,fillColor:p.w>=3?'#d7261e':p.w===2?'#f26a1b':'#f9b31c',fillOpacity:.6,interactive:false}).addTo(heat);
-  const box=el('div');box.append(el('strong',p.title),el('p',p.approx?'Região aproximada':'Lugar marcado'),button('Ver história',()=>{selectTab('feed');requestAnimationFrame(()=>document.querySelector('#feed [data-id="'+p.id+'"]')?.scrollIntoView({behavior:'smooth'}));}));
+  const box=el('div');box.append(el('strong',p.title),el('p',p.approx?'Região aproximada':'Lugar marcado'),button('Ver história',()=>openStory(p.id)));
   L.circleMarker(ll,{radius:7,color:'#fff',weight:2,fillColor:'#d7261e',fillOpacity:1}).bindPopup(box).addTo(dots);
  }
  if(!fitted&&pts.length){fitted=true;map.fitBounds(L.latLngBounds(pts.map(p=>[p.c[1],p.c[0]])).pad(.4),{maxZoom:14});}
@@ -76,12 +76,12 @@ async function useGPS(asked){
 async function addPhotos(files){
  if(busy||!files.length)return;busy=true;$('publish').disabled=true;
  try{for(const f of files){if(draft.photos.length>=12){say('Máximo de 12 fotos por história.');break;}try{draft.photos.push({id:uuid(),blob:await cleanPhoto(f)});await saveDraft();}catch(e){fail(e);}}}
- finally{busy=false;$('publish').disabled=false;$('photo-input').value='';renderDraft();}
+ finally{busy=false;$('publish').disabled=false;$('photo-input').value='';renderDraft();if(draft.photos.length)$('photo-count').textContent=draft.photos.length===1?'1 foto pronta para publicar.':draft.photos.length+' fotos prontas para publicar.';}
 }
 function renderDraft(){
  for(const u of localUrls.draft)URL.revokeObjectURL(u);localUrls.draft=[];
- const strip=$('photos');strip.replaceChildren();
- for(const p of draft.photos){const box=el('div');const img=el('img');const u=URL.createObjectURL(p.blob);localUrls.draft.push(u);img.src=u;img.alt='Foto escolhida';const x=button('Tirar',async()=>{draft.photos=draft.photos.filter(q=>q.id!==p.id);await saveDraft();renderDraft();},'');x.setAttribute('aria-label','Retirar esta foto');box.append(img,x);strip.append(box);}
+ const strip=$('photos');strip.replaceChildren();$('photo-count').textContent=draft.photos.length?(draft.photos.length===1?'1 foto pronta para publicar.':draft.photos.length+' fotos prontas para publicar.'):'';
+ for(const p of draft.photos){const box=el('div');const img=el('img');const u=URL.createObjectURL(p.blob);localUrls.draft.push(u);img.src=u;img.alt='Foto escolhida';const x=button('Remover',async()=>{draft.photos=draft.photos.filter(q=>q.id!==p.id);await saveDraft();renderDraft();say('Foto removida desta história.');},'');x.setAttribute('aria-label','Remover esta foto');box.append(img,x);strip.append(box);}
  if($('caption').value!==draft.description)$('caption').value=draft.description;$('privacy').value=draft.privacy;
  const chips=$('categories');chips.replaceChildren();
  for(const c of cats()){const b=button(c,async()=>{draft.category=draft.category===c?'':c;await saveDraft();renderDraft();},'');b.setAttribute('aria-pressed',String(draft.category===c));chips.append(b);}
@@ -166,11 +166,31 @@ function renderFeed(){
  for(const it of items){const n=it.node();feed.append(n);if(n.load)observer.observe(n);}
 }
 
+// ---------- Início: saudação, números e últimas fotos ----------
+function openStory(id){selectTab('feed');requestAnimationFrame(()=>document.querySelector('#feed [data-id="'+id+'"]')?.scrollIntoView({behavior:'smooth'}));}
+function renderHome(){
+ for(const u of localUrls.home)URL.revokeObjectURL(u);localUrls.home=[];
+ const user=com.currentUser(),posts=com.getPosts(),server=new Set(posts.map(p=>p.id)),mine=visible().filter(r=>!server.has(r.id));
+ $('hello').textContent=user?'Olá, '+((user.displayName||'').trim().split(' ')[0]||'bem-vindo')+'!':'Olá!';
+ const stories=posts.length+mine.length,photos=posts.reduce((a,p)=>a+(p.photoCount||0),0)+mine.reduce((a,r)=>a+r.photos.length,0),places=map?mapPoints().length:0;
+ const stat=(n,one,many,cls)=>{const d=el('div',undefined,'stat '+cls);d.append(el('b',String(n)),el('span',n===1?one:many));return d;};
+ $('stats').replaceChildren(stat(stories,'história','histórias','s1'),stat(photos,'foto','fotos','s2'),stat(places,'lugar no mapa','lugares no mapa','s3'));
+ const items=[...mine.filter(r=>r.photos.length).map(r=>({t:Date.parse(r.createdAt)||0,id:r.id,label:r.description||r.category,local:r})),...posts.filter(p=>p.photoCount).map(p=>({t:p.createdAt?.toMillis?.()||Date.now(),id:p.id,label:p.description||p.category,post:p}))].sort((a,b)=>b.t-a.t).slice(0,6);
+ const box=$('recent');box.replaceChildren();
+ if(!items.length){const e=el('div',undefined,'empty');e.append(el('span',undefined,'c c1'),el('span',undefined,'c c2'),el('span',undefined,'c c3'),el('p','Ainda não há fotos por aqui. Poste a primeira e ela aparece neste espaço.'));box.append(e);return;}
+ for(const it of items){
+  const b=el('button',undefined,'tile');b.type='button';b.title=it.label;b.setAttribute('aria-label','Abrir história: '+it.label);b.addEventListener('click',()=>openStory(it.id));
+  const img=el('img');img.alt='';b.append(img,el('span',it.label.slice(0,40)));box.append(b);
+  if(it.local){const u=URL.createObjectURL(it.local.photos[0].blob);localUrls.home.push(u);img.src=u;}
+  else com.postExtras(it.post).then(x=>{if(x.urls[0])img.src=x.urls[0];}).catch(e=>console.warn(e));
+ }
+}
+
 // ---------- Navegação ----------
-function render(){$('account').textContent=com.communityLabel();$('account').title=com.currentUser()?'Sua conta':'Entrar com Google';$('account').hidden=false;renderDraft();renderFeed();renderMap();}
+function render(){$('account').textContent=com.communityLabel();$('account').title=com.currentUser()?'Sua conta':'Entrar com Google';$('account').hidden=false;renderDraft();renderFeed();renderMap();renderHome();}
 function selectTab(next){
  tab=next;for(const t of ['map','post','feed']){$(t+'-panel').hidden=t!==next;const b=document.querySelector('[data-tab="'+t+'"]');if(t===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
- if(next==='map'){renderMap();if(map)requestAnimationFrame(()=>map.invalidateSize());}
+ if(next==='map'){renderMap();renderHome();if(map)requestAnimationFrame(()=>map.invalidateSize());}
  if(next==='post'){renderDraft();if(pickMap)requestAnimationFrame(()=>{pickMap.invalidateSize();const g=draft.geometry;if(g)pickMap.setView([g.coordinates[1],g.coordinates[0]],Math.max(pickMap.getZoom(),15));else if(map)pickMap.setView(map.getCenter(),map.getZoom());});
   if(!draft.geometry)navigator.permissions?.query({name:'geolocation'}).then(s=>{if(s.state==='granted')useGPS(false).catch(fail);}).catch(()=>{});}
  if(next==='feed')renderFeed();
@@ -194,6 +214,8 @@ $('privacy').addEventListener('change',()=>{draft.privacy=$('privacy').value;sav
 $('use-gps').addEventListener('click',()=>useGPS(true).catch(fail));
 $('locate').addEventListener('click',()=>locate().catch(fail));
 $('publish').addEventListener('click',()=>publish().catch(fail));
+$('hero-post').addEventListener('click',()=>selectTab('post'));
+$('hero-feed').addEventListener('click',()=>selectTab('feed'));
 $('account').addEventListener('click',()=>{if(!com.currentUser()){$('back-entry').click();return;}com.renderCommunity();$('account-dialog').showModal();});
 $('sign-out').addEventListener('click',()=>{$('logout').click();$('back-entry').click();});
 window.addEventListener('online',()=>{updateNetwork();renderMap();com.reconnect().then(sendPending);});

@@ -24,11 +24,24 @@
 <main id="workspace-main" hidden>
 <div id="status" role="status" aria-live="polite"></div>
 
-<section id="map-panel"><div id="map" aria-label="Mapa das histórias"></div><div id="map-unavailable" hidden>O mapa não carregou. Você ainda pode postar fotos e histórias.</div><button id="locate" class="float">Onde estou</button><p id="map-note" class="muted"></p></section>
+<section id="map-panel" class="home">
+<div class="home-main">
+<div class="hero"><span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
+<p id="hello" class="hello">Olá!</p><h2>O que você quer mostrar hoje?</h2>
+<p>Uma foto da roça, do rio, de uma planta, de uma festa. Conte o que é e marque onde fica.</p>
+<div class="hero-actions"><button id="hero-post" class="primary">Postar uma foto</button><button id="hero-feed" class="secondary">Ver histórias</button></div></div>
+<div id="stats" class="stats"></div>
+<h3>Últimas fotos</h3><div id="recent" class="recent"></div>
+</div>
+<div class="home-map"><h3>Onde estão as histórias</h3>
+<div class="map-wrap"><div id="map" aria-label="Mapa das histórias"></div><button id="locate" class="float">Onde estou</button></div>
+<div id="map-unavailable" hidden>O mapa não carregou. Você ainda pode postar fotos e histórias.</div>
+<p id="map-note" class="muted"></p></div>
+</section>
 
 <section id="post-panel" hidden><h2>Nova história</h2>
 <label class="pick"><input id="photo-input" type="file" accept="image/*" multiple><span>Tirar ou escolher foto</span></label>
-<div id="photos" class="photos"></div>
+<div id="photos" class="photos"></div><small id="photo-count" class="muted" role="status"></small>
 <label for="caption">O que é?</label><textarea id="caption" maxlength="2000" rows="3" placeholder="Conte o que é este lugar, esta planta, esta memória"></textarea>
 <div id="categories" class="chips" role="group" aria-label="Tipo"></div>
 <label>Onde é? <small>Toque no mapa para marcar ou corrigir.</small></label><div id="pick-map" aria-label="Mapa para marcar o lugar"></div>
@@ -40,6 +53,6 @@
 
 <dialog id="account-dialog"><div class="row"><h2>Conta</h2><form method="dialog"><button class="secondary small">Fechar</button></form></div><div id="community-root"></div><hr><button id="sign-out" class="secondary">Sair da conta</button><button id="back-entry" hidden>Tela de entrada</button><p class="muted"><span id="offline">Preparando uso sem internet…</span></p></dialog>
 
-<nav class="bottom" aria-label="Navegação"><button data-tab="map" aria-current="page">Mapa</button><button data-tab="post" class="plus" aria-label="Nova história">+</button><button data-tab="feed">Histórias</button></nav>
+<nav class="bottom" aria-label="Navegação"><button data-tab="map" aria-current="page">Início</button><button data-tab="post" class="plus" aria-label="Nova história">+</button><button data-tab="feed">Histórias</button></nav>
 </main>
 </body></html>

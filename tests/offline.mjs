@@ -45,7 +45,7 @@ try{
  await p.waitForFunction(()=>document.querySelector('#feed').textContent.includes('Teste B marcado no mapa'));
  await tab(p,'post');await p.locator('#caption').fill('Teste C só texto');await p.locator('#privacy').selectOption('hidden');await p.locator('#publish').click();
  await p.waitForFunction(()=>document.querySelector('#feed').textContent.includes('Teste C só texto'));
- await tab(p,'post');await photo(p,1);await p.locator('#caption').fill('Rascunho guardado');
+ await tab(p,'post');await photo(p,1);assert.equal(await p.locator('#photos button').textContent(),'Remover');assert.equal(await p.locator('#photo-count').textContent(),'1 foto pronta para publicar.');await p.locator('#caption').fill('Rascunho guardado');
  const before=await until(async()=>{const s=await snapshot(p);return s.some(r=>r.isDraft&&r.description==='Rascunho guardado'&&r.photos.length===1)&&s;});
  const done=before.filter(r=>!r.isDraft);assert.equal(done.length,3);
  const a=done.find(r=>r.title.startsWith('Teste A')),b=done.find(r=>r.title.startsWith('Teste B')),c=done.find(r=>r.title.startsWith('Teste C'));
@@ -54,6 +54,7 @@ try{
  assert.equal(c.photos.length,0);assert.equal(c.privacy,'hidden');
  assert.ok(done.every(r=>r.status==='local'));assert.ok([a,b].every(r=>r.photos.length===1&&r.photos[0].size>0&&r.photos[0].type==='image/jpeg'));
  await tab(p,'map');assert.equal(await p.evaluate(()=>document.querySelectorAll('.leaflet-heat-pane path').length),2);
+ assert.equal(await p.locator('#recent .tile img').count(),2);assert.ok((await p.locator('#stats').textContent()).includes('3histórias'));assert.ok((await p.locator('#hello').textContent()).startsWith('Olá'));
  console.log('PASS: sem internet, três histórias (GPS, ponto no mapa, só texto). A mancha no mapa ignora a história com lugar não mostrado.');
 
  await p.close();p=await context.newPage();hooks(p);await p.goto(url);await p.waitForFunction(()=>window.L&&!document.querySelector('#workspace-main').hidden);
