@@ -32,3 +32,6 @@ O mapa de treino tem uma base vetorial fictícia local; "Explorar mapa real (onl
 
 ## Atualização 0.3: projeto Firebase dedicado (9 dez 2026)
 O projeto `historias-do-territorio` foi criado e `firebase-config.js` recebeu a configuração Web pública. O login Google está habilitado. A publicação comunitária segue bloqueada: as regras publicadas do Firestore negam tudo e `backend.js` continua desativado. As regras propostas e seus testes estão em `firestore/`. O estado completo e os próximos passos estão em FIREBASE.md. O cache do service worker passou para v3 para entregar a nova configuração.
+
+## Atualização 0.4: comunidade (9 dez 2026)
+`store.js` ganhou `sharedLocation()`, a conversão única de localização para envio (oculta, quadrado de cerca de 1 km, ou exata). `community.js` implementa comunidades privadas, convites de uso único, mural, comentários, joinhas e o envio manual de cada história, com fotos em bytes no Firestore. O modo local e o IndexedDB não mudaram, e nada é enviado sem o botão Enviar. Tudo fica atrás de `enableCommunityPublishing`. Detalhes em FIREBASE.md.

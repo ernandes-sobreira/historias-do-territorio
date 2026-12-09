@@ -20,7 +20,9 @@ O nome do projeto ficou sem acentos porque o console do Firebase não aceita ace
 ## O que o aplicativo faz hoje
 
 - `firebase-config.js` tem a configuração Web pública e `enableFirebaseAuth = true`. O botão "Entrar com Google" funciona.
-- `enableCommunityPublishing = false` e `backend.js` continuam desativados. Depois do login, nenhum dado sai do aparelho e nenhuma leitura do banco é possível, porque as regras publicadas negam tudo.
+- `enableCommunityPublishing` é a chave geral da comunidade. Com ela em `false`, a aba Comunidade só mostra um aviso e nada sai do aparelho.
+- Com ela em `true` e as regras publicadas, `community.js` cuida de convites, mural, comentários, joinhas e do envio manual de cada história. Não existe envio automático: `backend.js` segue sem sincronização.
+- Registros do mapa de treino nunca ganham botão de envio.
 - O IndexedDB local (`store.js`) não foi alterado.
 
 ## Arquitetura de dados proposta (`firestore/firestore.rules`)
@@ -45,10 +47,10 @@ Pontos centrais:
 1. Toda leitura dentro de uma comunidade exige documento em `members/{uid}` daquela comunidade. Não existe consulta que atravesse comunidades.
 2. A entrada só acontece por convite de uso único. O papel vem do convite, nunca do cliente. Membro comum não altera o próprio papel, não cria convites e não edita a comunidade.
 3. Quem cria a comunidade (professor em `platformAdmins`) não vira membro. Emite o primeiro convite de admin e perde esse poder quando a comunidade grava `bootstrapOpen = false`. Isso sustenta a autonomia depois da disciplina.
-4. Localização em três níveis. `hidden` exige `location == null`. `approx` aceita somente quatro índices inteiros de células de 0,05 grau (`x0, y0, x1, y1`), e qualquer número decimal é recusado. `exact` aceita ponto ou polígono. Campos extras são recusados, então a geometria original não tem onde viajar.
+4. Localização em três níveis. `hidden` exige `location == null`. `approx` aceita somente quatro índices inteiros de células de 0,01 grau, cerca de 1,1 km (`x0, y0, x1, y1`), e qualquer número decimal é recusado. `exact` aceita ponto ou polígono. Campos extras são recusados, então a geometria original não tem onde viajar.
 5. Fotos ficam como bytes dentro do Firestore, sob as mesmas regras de associação. Não há link público nem token de download.
 
-Conversão de `approx` no aparelho, antes de qualquer envio: `x0 = Math.floor(minLon / 0.05)`, `y0 = Math.floor(minLat / 0.05)`, `x1 = Math.floor(maxLon / 0.05) + 1`, `y1 = Math.floor(maxLat / 0.05) + 1`.
+A conversão é feita no aparelho por `sharedLocation()` em `store.js`, e é o único caminho pelo qual uma localização entra no envio. Para `approx`, o resultado é o conjunto de células de 0,01 grau que contém o ponto ou a área. A grade é fixa, então o lugar real não fica no centro do quadrado e não pode ser deduzido dele. O tamanho da célula é a constante `CELL_DEG`; se mudar, mude também os limites em `validApprox` nas regras.
 
 ## Limites que as regras não resolvem
 
@@ -58,12 +60,22 @@ Conversão de `approx` no aparelho, antes de qualquer envio: `x0 = Math.floor(mi
 - Sem Cloud Functions (plano Blaze) não há recodificação de fotos nem validação no servidor além das regras.
 - As regras não garantem que sempre reste um admin na comunidade.
 
-## Próximos passos, nesta ordem
+## Testes automatizados
 
-1. Implementar no cliente: escolha de comunidade, convite, sincronização por usuário e comunidade, conversão de `approx`, envio de fotos em bytes (reduzir para caber em 900 KB).
-2. No console, criar `platformAdmins/{uid}` para os professores responsáveis.
-3. Publicar `firestore/firestore.rules` e repetir os testes de isolamento com duas contas Google reais e duas comunidades fictícias.
-4. Só então mudar `enableCommunityPublishing` para `true`.
+- `firestore/rules.test.mjs`: regras no emulador (workflow "Teste das regras do Firestore").
+- `tests/community.mjs`: o aplicativo real em cinco sessões de navegador contra os emuladores de Authentication e Firestore, com duas comunidades (workflow "Teste de ponta a ponta da comunidade"). Cobre convites, papéis, os três níveis de localização, fotos sem EXIF, reenvio sem duplicar, isolamento, revogação e preservação dos registros offline.
+- `tests/offline.mjs`: modo local sem rede.
+
+Nenhum deles usa contas Google reais nem celular real.
+
+## Para colocar em uso
+
+1. Publicar `firestore/firestore.rules` no console (Firestore, Regras).
+2. Criar no console o documento `platformAdmins/{uid}` de quem pode criar comunidades.
+3. Mudar `enableCommunityPublishing` para `true` em `firebase-config.js`.
+4. Criar a comunidade na aba Comunidade, entregar o convite de administrador, e pedir que a comunidade encerre o acesso de quem criou.
+
+Ainda não existe tela para áreas compartilhadas da comunidade nem para editar as categorias da comunidade; as regras já preveem os dois.
 
 ## Limites do plano gratuito (Spark)
 

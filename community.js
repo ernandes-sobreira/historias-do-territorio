@@ -12,7 +12,7 @@ function button(text,fn,cls='secondary'){const b=el('button',text,cls);b.type='b
 
 let api={say(){},getMap(){return null;},refresh(){},selectTab(){}};
 let fs=null,db=null,user=null,isPlatformAdmin=false;
-let memberships=[],chosen=null,posts=[],feedError='',busy=false,lastInvite=null,mapLayer=null,urls=[],opened=new Set();
+let loading=false,memberships=[],chosen=null,posts=[],feedError='',busy=false,lastInvite=null,mapLayer=null,urls=[],opened=new Set();
 
 function fail(e){console.error(e);api.say(message(e));render();}
 function message(e){
@@ -37,7 +37,7 @@ export async function setSession(nextUser,app,options={}){
  if(!enableCommunityPublishing){user=nextUser;render();return;}
  if(!nextUser){await closeSession();render();api.refresh();return;}
  if(user&&user.uid===nextUser.uid&&db){return;}
- user=nextUser;
+ user=nextUser;loading=true;render();
  try{
   fs=await import(SDK);
   if(!db){
@@ -46,9 +46,10 @@ export async function setSession(nextUser,app,options={}){
    if(options.emulator){fs.connectFirestoreEmulator(db,'127.0.0.1',8085);window.__htTest={fs,db};}
   }
   await loadMemberships();
+  if(chosen)await loadFeed(false);
  }catch(e){feedError=message(e);}
- render();api.refresh();
- if(chosen)await loadFeed().catch(()=>{});
+ // Só agora a tela aparece: nada redesenha depois enquanto a pessoa digita um convite.
+ loading=false;render();api.refresh();
 }
 
 async function closeSession(){
@@ -108,7 +109,7 @@ async function join(raw){
  }
  await writeProfile([...(await readProfile()),cid]);
  try{sessionStorage.removeItem(INVITE_KEY);localStorage.setItem(CHOSEN_KEY,cid);}catch{}
- await loadMemberships();await loadFeed().catch(()=>{});
+ await loadMemberships();await loadFeed(false).catch(()=>{});
  api.say('Você entrou na comunidade '+(chosen?.name||'')+'.');
 }
 
@@ -129,14 +130,14 @@ async function createCommunity(name){
 }
 
 function postsRef(cid){return fs.collection(db,'communities',cid,'posts');}
-async function loadFeed(){
+async function loadFeed(draw=true){
  if(!chosen){posts=[];return;}
  feedError='';
  try{
   const snap=await fs.getDocs(fs.query(postsRef(chosen.id),fs.orderBy('createdAt','desc'),fs.limit(60)));
   posts=snap.docs.map(d=>({id:d.id,...d.data(),cached:snap.metadata.fromCache}));
  }catch(e){posts=[];feedError=message(e);if(e?.code==='permission-denied'){await loadMemberships().catch(()=>{});}}
- render();drawMap();
+ if(draw){render();drawMap();}
 }
 
 // ---------- Envio explícito de UMA história ----------
@@ -239,6 +240,7 @@ async function membersBox(){
 function render(){
  const root=$('community-root');if(!root)return;freeUrls();root.replaceChildren();
  if(!enableCommunityPublishing){root.append(el('p','O compartilhamento com a comunidade ainda está desativado nesta versão. Seus registros ficam somente neste aparelho.','notice'));return;}
+ if(loading){root.append(el('p','Carregando sua comunidade…','muted'));return;}
  if(!user||!db){root.append(el('p','Para ver e publicar na sua comunidade, volte à tela de Entrada e entre com a conta Google. Sem conta, o aplicativo continua funcionando só neste aparelho.','notice'));return;}
  root.append(el('p','Conectado como '+displayName()+'.','muted'));
  if(lastInvite)root.append(linkBox(lastInvite));
@@ -274,7 +276,7 @@ function render(){
   const list=el('div');list.id='community-members';adm.append(list);root.append(adm);
  }
 
- const head=el('div',undefined,'row');head.append(el('h3','Mural de '+chosen.name),button('Atualizar',loadFeed),button('Ver no mapa',()=>drawMap(true)));
+ const head=el('div',undefined,'row');head.append(el('h3','Mural de '+chosen.name),button('Atualizar',()=>loadFeed()),button('Ver no mapa',()=>drawMap(true)));
  root.append(head,el('p','Para publicar, salve a história e use o botão "Enviar para '+chosen.name+'" na aba Meus envios.','muted'));
  if(feedError)root.append(el('p',feedError,'notice'));
  const feed=el('div');feed.id='community-feed';
@@ -282,4 +284,4 @@ function render(){
  for(const p of posts)feed.append(postCard(p));
  root.append(feed,button('Sair desta comunidade',async()=>{if(!confirm('Sair de '+chosen.name+'? Você precisará de um novo convite para voltar.'))return;await fs.deleteDoc(fs.doc(db,'communities',chosen.id,'members',user.uid));await loadMemberships();posts=[];clearMap();render();api.refresh();},'danger'));
 }
-export function refreshCommunity(){if(ready()&&chosen)return loadFeed();render();}
+export function refreshCommunity(){if(loading)return;if(ready()&&chosen)return loadFeed();render();}
